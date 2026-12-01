@@ -22,7 +22,7 @@
     "@fontsource/secular-one": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=22"
@@ -33,15 +33,15 @@
   },
   "homepage": "https://kavoom.onrender.com",
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-react": "^6.3.0",
-    "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
     "playwright": "1.63.0",
     "prettier": "^3.10.1",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   }
 }

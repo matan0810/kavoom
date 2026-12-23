@@ -18,6 +18,9 @@ breaking changes are major.
 ### Fixed
 - On phones the scoreboard cut off players when more than three played, sometimes yourself; now everyone is always in view.
 
+### Security
+- Updated the server's WebSocket library and the build tools, which closes two alerts about a development tool that never reaches the game.
+
 ## [1.7.1] - 2026-11-22
 
 ### Added

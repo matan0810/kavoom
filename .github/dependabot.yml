@@ -14,6 +14,12 @@ updates:
     ignore:
       # Pinned to the browser preinstalled in cloud sessions; see CLAUDE.md, section 11.
       - dependency-name: playwright
+      # eslint-plugin-react 7.37 (the newest) stops at ESLint 9, so `npm ci` refuses 10.
+      # Remove these two once it supports 10.
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/js'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /

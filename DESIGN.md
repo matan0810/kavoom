@@ -344,8 +344,9 @@ Nobody can cheat from the browser, and everyone sees the same game.
 - Load, measured (November 2026, on the development machine): a five-person match costs
   the server about 2 to 3 ms of CPU per 100 ms on average. Node's own background work (memory
   clean-up, compiling) adds short bursts of up to about 20 to 30 ms in a 100 ms window, a few
-  times a minute, even with nobody playing. Render's free plan allows 10 ms per 100 ms, so
-  such a burst can pause the server for the rest of that window. Snapshots at 30 a second did
+  times a minute, even with nobody playing. Render's free plan allows 15 ms per 100 ms (its
+  own CPU limit metric reads 0.15), so such a burst can pause the server for the rest of that
+  window. Snapshots at 30 a second did
   not reduce this and made other heads jump, so they stay at 60. While anyone plays, the
   server logs once a minute: rooms, players, CPU, and ticks that ran more than 50 ms late.
 - Trails, power-ups and knockouts are drawn exactly as the server sends them; the server

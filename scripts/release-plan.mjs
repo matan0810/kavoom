@@ -6,7 +6,7 @@
 //
 //   node scripts/release-plan.mjs <current version's commit> <notes directory>
 //
-// The Tag workflow creates whichever of these do not exist yet. (1.0.0 predates tagging and
+// The Deploy workflow creates whichever of these do not exist yet. (1.0.0 predates tagging and
 // has no commit on record, so it is not in the history.)
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

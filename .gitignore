@@ -11,3 +11,4 @@ Thumbs.db
 coverage/
 test-results/
 playwright-report/
+.wrangler/

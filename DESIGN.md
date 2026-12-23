@@ -53,8 +53,8 @@ src/components/menu/     MenuScreen, Hero, TopBar, LocalPane, PlayerSlot, MatchS
 src/components/game/     GameScreen, GameHud, Scoreboard, Arena, TouchPads, GameDialogs
 src/components/SettingsDialog.jsx
 src/styles/              base.css, menu.css, game.css (tokens on :root, logical properties)
-server/server.js         static files from dist/ + WebSocket rooms + security limits
-server/room.js           one online room (no sockets, unit tested)
+worker/src/               Cloudflare Worker: one Durable Object per online room
+worker/src/room.js        one online room (no sockets, unit tested)
 scripts/                 release helpers: changelog.mjs (tested), bump.mjs, release-plan.mjs
 tests/                   node --test: simulation, rooms, server
 ```
@@ -271,24 +271,29 @@ Touch:
 is taken from the network when it answers within 2.5 seconds (so a release shows on the next
 visit) and from the saved copy otherwise; hashed files in `assets/` always come from the
 saved copy. A page is saved only if it really is the game (it has the app's root element and
-script), so the host's waking-up page never replaces it. Local play therefore works offline. The fonts ship with the game, and the woff2 files a
+script), so another page answering in its place never replaces it. Local play therefore works offline. The fonts ship with the game, and the woff2 files a
 stylesheet uses are saved too, so they work offline as well. Online play is never cached.
 
 When the saved copy opens while a newer version is live, a small pill slides down over the
 top of the menu with a Reload button and a × that hides it until the next visit
 (`src/state/update.js`, `UpdateNotice`). The page asks `/version` when it opens and
 whenever it comes back into view; only a newer version counts, so an old server still
-answering during a deploy says nothing, and a failed request (offline, asleep) is silent.
+answering during a deploy says nothing, and a failed request (offline) is silent.
 The notice never interrupts a match: it is part of the menu.
 
-The free server sleeps after 15 idle minutes. A first visit to a sleeping server shows
-Render's own "application loading" page for about a minute; Render serves it before our code
-runs, so it cannot be changed. This is accepted on purpose: the fixes (a paid plan, moving the
-page to a static site at a new address, or pinging the server awake) cost money, need manual
-steps or work around the free plan. Returning visitors are not affected: they get the saved copy. The page pings `/healthz` when it opens, and
-connecting to a room retries for 90 seconds with a "waking up" message.
+The server never sleeps, so the first visit opens at once. Connecting to a room is tried again
+for 10 seconds before the menu says there is no server.
+
+The game moved from https://kavoom.onrender.com, which now sends everyone on, saved copies
+included (`render/redirect.js`). What a device remembered there (names, colours, keys, the
+record) belongs to the old address and did not move.
 
 ## 10. Online
+
+Each room is one Cloudflare Durable Object, created near whoever opens it: an object with its
+own memory and clock, so rooms cannot slow each other. The browser names the room when it
+connects (`/ws?room=`: a code, `new` or `quick`) and says who it is in its first message.
+Rooms are never stored: a deploy lets a match run on for up to 5 minutes, then closes it.
 
 An authoritative server, the usual model for online games. Clients send only their
 input (left, straight, right); the server runs the simulation and broadcasts the state.
@@ -296,14 +301,15 @@ Nobody can cheat from the browser, and everyone sees the same game.
 
 - Rooms: a 4-letter code. The share link carries the code in the URL hash (removed from
   the address once joined). Up to 6 players, bots included.
-- Quick game: joins the fullest public lobby that has a seat, or opens a new public room.
+- Quick game: one small object keeps the list of public lobbies, which report their seats to
+  it. It joins the fullest public lobby that has a seat, or opens a new public room.
   A public room starts by itself 10 seconds after a second person is in it, and cannot be
   locked. A room made with "Room for friends" is private: reachable only by its code.
 - The host can lock the door (no newcomers; a dropped player still returns with their
   token), can remove a bot or a person from the lobby, and can rename a bot there.
 - Host: the creator. Only the host changes settings, adds bots and starts. If the host
   leaves, the role passes on.
-- Broadcast: 60 JSON snapshots a second with heads, power-ups, new trail segments
+- Broadcast: just under 60 JSON snapshots a second with heads, power-ups, new trail segments
   (consecutive pieces of one line merged), events (knockout, pickup, clear) and points.
 - Joining mid-round replays every trail segment so far. The newcomer watches until the
   match ends and plays in the next one.
@@ -325,6 +331,8 @@ Nobody can cheat from the browser, and everyone sees the same game.
   minutes, and at once when the page is shown again or the network returns. On return to the
   page it also pings the server and reconnects if nothing answers within 3 seconds (a phone
   can wake up holding a dead connection).
+- The browser says it is there every 15 seconds, also in a lobby. A connection not heard for
+  75 seconds is cut (long enough for a hidden tab, whose timers may run once a minute).
 - A room with no connected person freezes its match, and is closed after 60 seconds, or at
   once when no person holds a seat at all.
 - Timed input: a key press takes time to reach the server and its effect takes time to come
@@ -354,17 +362,14 @@ Nobody can cheat from the browser, and everyone sees the same game.
 - A "weak connection" sign (signal bars) shows for at least 3 seconds after 0.3 seconds with
   no snapshot, or while the round trip is over 200 ms: beside the round number, or on the
   corner of the menu button on a small screen.
-- Load, measured (November 2026, on the development machine): a five-person match costs
-  the server about 2 to 3 ms of CPU per 100 ms on average. Node's own background work (memory
-  clean-up, compiling) adds short bursts of up to about 20 to 30 ms in a 100 ms window, a few
-  times a minute, even with nobody playing. Render's free plan allows 15 ms per 100 ms (its
-  own CPU limit metric reads 0.15), so such a burst can pause the server for the rest of that
-  window. Snapshots at 30 a second did
-  not reduce this and made other heads jump, so they stay at 60. While anyone plays, the
-  server logs once a minute: rooms, players, CPU, ticks that ran more than 50 ms late, and
-  how the connections did: round trips, long waits for a snapshot, late key presses.
+- Load, measured (December 2026, on the development machine, in Cloudflare's runtime): a
+  five-person match costs about 4 to 5 ms of CPU per 100 ms, everything included, and ticks
+  keep a steady 16 to 19 ms. Snapshots at 30 a second made other heads jump, so they stay
+  near 60. The free plan's daily allowance is about 28 hours of open rooms. While anyone
+  plays, each room logs once a minute: players, ticks that ran more than 50 ms late, and how
+  the connections did: round trips, long waits for a snapshot, late key presses.
 - Trails, power-ups and knockouts are drawn exactly as the server sends them; the server
-  stays the only referee, and should be close to the players (Render, Frankfurt).
+  stays the only referee.
 
 ## 11. Tests
 
@@ -373,16 +378,21 @@ Nobody can cheat from the browser, and everyone sees the same game.
   at any speed and width, gaps, ghost, scoring, power-up targets, reversed keys, pickups,
   match target and 2-point lead, determinism with a seed, bot survival.
 - Rooms: joining, colours, limits, host rights, input, a full match with bots, reconnects.
-- Server: security headers, the built page with no inline code, malformed URLs, only public
-  files served, path traversal, WebSocket origin check, junk and oversized messages,
-  per-address connection cap.
+- Room host (`tests/roomhost.test.js`): who may open or enter a room, junk, long and too many
+  messages, silent and idle connections, a failing room, the health log.
+- Quick game (`tests/lobby.test.js`): the fullest lobby, strangers meeting, forgotten rooms.
+- Worker (`tests/worker.test.js`), in Cloudflare's runtime: security headers, the built page
+  with no inline code, only the site's files served, WebSocket origin check, two people
+  playing, the limit on tries.
+- Old address (`tests/redirect.test.js`): every path leads to the new site and nowhere else,
+  and only once the new site is up.
 - Engine (`tests/engine.test.js`): the match state machine without a browser: countdown,
   pause, fast forward, the place you went out in, steering, whole matches between bots, rematch, and the online round, snapshot,
   knockout and match-end messages.
 - Back button (`tests/backbutton.test.js`): against a fake browser history: one entry per
   layer, Back closes the top layer, no double Back, sticky game layer, Forward undone.
 - Service worker (`tests/sw.test.js`): in a sandbox with a fake network and cache: what is
-  saved, the waking-up page never replacing the game, releases, no network.
+  saved, another page never replacing the game, releases, no network.
 - Prediction (`tests/prediction.test.js`): the head moves exactly as in the round, key presses
   name their step, corrections slide, all heads move on by the same time.
 - Lag (`tests/lag.test.js`): the real room and predictors over a slow, uneven line: your own
@@ -406,6 +416,6 @@ between a desktop host and a phone guest (invite, lock, remove), and offline pla
 saved copy. It checks for console errors, CSP violations and any request that leaves the site, and that
 Trusted Types are enforced. Every step waits for a condition on the page, never a fixed time,
 and gives up after 5 seconds. It is a separate command from
-`npm test` because it needs a browser; CI runs both, plus a production build and start, on
+`npm test` because it needs a browser; CI runs both, plus the deploy's own build, on
 every push and before every release. Safari and Firefox are not covered; a real phone is
 checked by hand after a release.

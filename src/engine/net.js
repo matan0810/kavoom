@@ -1,5 +1,7 @@
 // WebSocket connection to the game server, with automatic rejoin after a drop.
 
+import { ALIVE_EVERY_MS } from '../../shared/limits.js';
+
 // After a drop, keep trying this long. Phones lose the connection whenever the
 // screen locks or the network changes, so this is measured in minutes, not seconds.
 const RECONNECT_FOR_MS = 2 * 60 * 1000;
@@ -10,6 +12,7 @@ const LONGEST_WAIT_MS = 5000;
 const ALIVE_CHECK_MS = 3000;
 
 export class Net {
+  // url: the rooms' address, without the room
   // on: { message(msg), status('reconnecting' | 'ok'), down() }
   // identity(): { name, color } sent again when rejoining
   constructor(url, on, identity) {
@@ -24,13 +27,16 @@ export class Net {
       if (!document.hidden) this.checkAlive();
     };
     document.addEventListener('visibilitychange', this.onVisible);
+    // Players in a lobby may be quiet for long; the server drops a connection it never hears.
+    this.alive = setInterval(() => this.send({ t: 'alive' }), ALIVE_EVERY_MS);
   }
 
-  open() {
+  // room: 'new', 'quick' or a room code. Who we are goes in the first message, not here.
+  open(room) {
     return new Promise((resolve, reject) => {
       let ws;
       try {
-        ws = new WebSocket(this.url);
+        ws = new WebSocket(`${this.url}?room=${room}`);
       } catch (e) {
         return reject(e);
       }
@@ -71,7 +77,7 @@ export class Net {
 
   // The connection dropped: rejoin the same seat, waiting a little longer each time.
   async lost() {
-    if (!this.session) return this.on.down();
+    if (!this.session) return this.giveUp();
     this.on.status('reconnecting');
     const giveUpAt = Date.now() + RECONNECT_FOR_MS;
     let wait = FIRST_RETRY_MS;
@@ -80,7 +86,7 @@ export class Net {
       wait = Math.min(wait * 2, LONGEST_WAIT_MS);
       if (this.done) return;
       try {
-        await this.open();
+        await this.open(this.session.code);
         this.send({ t: 'rejoin', ...this.session, ...this.identity() });
         this.on.status('ok');
         return;
@@ -88,7 +94,12 @@ export class Net {
         /* try again */
       }
     }
-    if (!this.done) this.on.down();
+    if (!this.done) this.giveUp();
+  }
+
+  giveUp() {
+    this.close();
+    this.on.down();
   }
 
   // Wait ms, or less if the device comes back online or the page is shown again.
@@ -132,6 +143,7 @@ export class Net {
 
   close() {
     this.done = true;
+    clearInterval(this.alive);
     document.removeEventListener('visibilitychange', this.onVisible);
     try {
       this.ws.close();

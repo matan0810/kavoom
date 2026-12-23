@@ -44,9 +44,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
-// The free server sleeps when nobody is around. A page that opened from the
-// saved copy pokes it now, so it is awake by the time someone taps "online".
-fetch('/healthz').catch(() => {});
-
 // Test hook for the browser smoke tests.
 window.__kavoom = { game };

@@ -9,7 +9,7 @@ import {
   encodeEvent,
   encodeSnapshot,
 } from '../shared/protocol.js';
-import { Room } from '../server/room.js';
+import { Room } from '../worker/src/room.js';
 
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 

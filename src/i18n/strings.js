@@ -211,10 +211,6 @@ const STRINGS = {
   connecting: { he: 'מתחבר…', en: 'Connecting…' },
   updateReady: { he: 'גרסה חדשה מוכנה', en: 'A new version is ready' },
   updateLoad: { he: 'רענן', en: 'Reload' },
-  waking: {
-    he: 'השרת מתעורר, זה לוקח בערך דקה…',
-    en: 'The server is waking up, this takes about a minute…',
-  },
   offline: {
     he: 'אין חיבור לאינטרנט. משחק במכשיר אחד עובד גם בלי רשת.',
     en: 'No internet connection. One-device play works without it.',

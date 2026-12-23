@@ -2,7 +2,6 @@
 // No sockets here. Each member has a send(string) function, so the room can be
 // tested with plain arrays standing in for connections.
 
-import { randomUUID } from 'node:crypto';
 import {
   ARENA,
   DT,
@@ -15,10 +14,10 @@ import {
   leadFor,
   makeRng,
   matchTarget,
-} from '../shared/config.js';
-import { MAX_WAITING_INPUTS, encodeEvent, encodeSnapshot, round1 } from '../shared/protocol.js';
-import { Round } from '../shared/sim/round.js';
-import { Match } from '../shared/sim/match.js';
+} from '../../shared/config.js';
+import { MAX_WAITING_INPUTS, encodeEvent, encodeSnapshot, round1 } from '../../shared/protocol.js';
+import { Round } from '../../shared/sim/round.js';
+import { Match } from '../../shared/sim/match.js';
 
 const COUNTDOWN = 2.4;
 const ROUND_PAUSE = 3;
@@ -68,7 +67,7 @@ export function cleanName(name) {
   return s || 'Player';
 }
 
-// How the players' connections did since the last health line (server.js). Counts only.
+// How the players' connections did since the last health line (roomHost.ts). Counts only.
 const newNetFigures = () => ({ roundTrips: [], pauses: [], presses: 0, latePresses: 0 });
 
 export class Room {
@@ -126,7 +125,7 @@ export class Room {
       bot: false,
       connected: true,
       away: 0, // seconds since the connection dropped; only counts while not connected
-      token: randomUUID(),
+      token: crypto.randomUUID(),
       send,
       ...steeringAtRest(),
     };

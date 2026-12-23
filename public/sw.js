@@ -3,13 +3,13 @@
 //
 // - The page itself ("/") is fetched from the network when the network answers
 //   quickly, so a new release shows up on the next visit. If the network is
-//   slow (the server is waking up) or gone, the saved copy is used.
+//   slow or gone, the saved copy is used.
 // - Files in /assets/ have a hash of their content in the name and never
 //   change, so the saved copy is always right.
 // - Online play (/ws) and anything on another site are left alone.
-// - While the free server is asleep, the host answers with its own "waking up"
-//   page. That page is never saved over the game: only a page that really is
-//   the game (it has the app's root element and its script) replaces the copy.
+// - Something else may answer in the game's place (a hotel's sign-in page, a host's
+//   error page). It is never saved over the game: only a page that really is the
+//   game (it has the app's root element and its script) replaces the copy.
 
 const CACHE = 'kavoom-v1';
 const PAGE = '/';
@@ -57,7 +57,7 @@ async function savePage(response, html) {
 
 // The network's answer for the page, and a promise that settles once it has
 // been checked and, if it is the game, saved. The check fails for anything
-// else, such as the host's waking-up page.
+// else, such as a hotel's sign-in page.
 function fetchPage() {
   const network = fetch(PAGE, { cache: 'no-store' });
   const saved = network.then(async (response) => {
@@ -70,7 +70,7 @@ function fetchPage() {
 }
 
 // The fresh game page if it comes in time, the saved one otherwise. With no
-// saved copy yet, whatever the network sent is shown, waking-up page included.
+// saved copy yet, the network's answer is shown, whatever it is.
 async function page() {
   const { network, saved: fresh } = fetchPage();
   const saved = await caches.match(PAGE);
@@ -85,7 +85,7 @@ async function savedFirst(request) {
 }
 
 self.addEventListener('install', (event) => {
-  // If the server is still waking up, installing fails and is tried again on the next visit.
+  // If something else answered, installing fails and is tried again on the next visit.
   event.waitUntil(fetchPage().saved.then(() => self.skipWaiting()));
 });
 

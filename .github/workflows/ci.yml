@@ -1,5 +1,5 @@
 # Day-to-day work: every push to dev (and to any working branch), and every pull request,
-# runs all checks. main runs the same checks in release.yml.
+# runs all checks. main runs the same checks in deploy.yml.
 name: CI
 
 on:

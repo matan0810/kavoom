@@ -3,7 +3,6 @@
 // go straight to the game engine and never touch React.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SERVER_URL } from '../../shared/config.js';
 import { checkServerMessage } from '../../shared/protocol.js';
 import { LINKED_ROOM } from '../state/settings.js';
 import { Net } from '../engine/net.js';
@@ -21,28 +20,28 @@ const ERRORS = {
   kicked: 'errKicked',
 };
 
-const WAKE_UP_MS = 90000; // a sleeping free server takes about a minute to answer
+const CONNECT_FOR_MS = 10000; // one failed try on a phone's network is not the last word
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Open the connection, retrying while the server may still be waking up.
+// Open the connection, trying again for a few seconds.
 // Returns true once connected, false when it is time to give up.
-async function openPatiently(net, setStatus) {
-  const giveUpAt = Date.now() + WAKE_UP_MS;
+async function openPatiently(net, room) {
+  const giveUpAt = Date.now() + CONNECT_FOR_MS;
   for (;;) {
     try {
-      await net.open();
+      await net.open(room);
       return true;
     } catch {
       if (net.done || !navigator.onLine || Date.now() > giveUpAt) return false;
-      setStatus('waking');
-      await sleep(2000);
+      await sleep(1000);
     }
   }
 }
 
-function serverUrl() {
-  return SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-}
+const serverUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
+// The room to ask the server for (worker/src/index.ts).
+const ROOM_FOR = { create: 'new', quick: 'quick' };
 
 // identity: { name, color } of this player, sent when creating, joining and rejoining.
 export function useOnlineRoom(identity) {
@@ -150,7 +149,7 @@ export function useOnlineRoom(identity) {
       );
       net.current = mine;
       game.send = (msg) => mine.send(msg);
-      if (await openPatiently(mine, setStatus)) {
+      if (await openPatiently(mine, ROOM_FOR[first.t] ?? first.code)) {
         setStatus('');
         mine.send({ ...first, ...latestIdentity.current });
       } else if (net.current === mine) {

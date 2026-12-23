@@ -7,7 +7,7 @@ import {
   HOST_GRACE,
   SILENT_LIMIT,
   WAIT_FOR_LOST,
-} from '../server/room.js';
+} from '../worker/src/room.js';
 
 function client() {
   const c = { log: [] };

@@ -2,8 +2,8 @@
 
 KAVOOM (the same name in Hebrew; repository `matan0810/kavoom`) is an original browser line
 game: each player leaves a trail, and touching a trail or a wall knocks you out. Local play
-for 2 to 6 on one device, online rooms through a small Node server, bots, power-ups, Hebrew
-and English. Live at https://kavoom.onrender.com.
+for 2 to 6 on one device, online rooms on Cloudflare, bots, power-ups, Hebrew and English.
+Live at the address in `homepage` in `package.json`.
 
 This file is binding. Follow it on every task, in every session. Sections 1 to 12 are the
 working method from `matan0810/project-template`, the same in every project; section 13 is
@@ -155,7 +155,7 @@ production can never drift apart. A new check belongs there.
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | Lint, format, audit, unit tests     | `npm audit --omit=dev --audit-level=high`, `npm run check`                 |
 | Browser tests                       | `npm run e2e`: desktop and phone, every language, online, offline          |
-| Build and start the way Render does | `render.yaml`'s build and start commands, with `NODE_ENV=production`       |
+| Build the way the deploy does       | `npm run build` and `wrangler deploy --dry-run`                            |
 
 ## 8. Versions
 
@@ -173,7 +173,7 @@ and checked by a test, and is shown in the interface.
 ## 9. Releasing (only on the owner's order)
 
 A release is a push to `main` whose version has no tag yet. Once the new version is live,
-the Tag workflow tags the commit `vX.Y.Z` and publishes a GitHub release with the version's
+the Deploy workflow tags the commit `vX.Y.Z` and publishes a GitHub release with the version's
 CHANGELOG section. Tags are created only by that workflow; never push one by hand.
 
 **Before:** CI on `dev` is green; `## [Unreleased]` describes everything in
@@ -232,29 +232,31 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
 
 ## 13. This project
 
-- **Stack:** React 19 and Vite, in **JavaScript**, not TypeScript: the owner chose to keep it
-  for now, and the move is issue #4. ESLint and Prettier, `node:test` for unit tests,
-  Playwright (Chromium) for the browser test. Node 22 (`.nvmrc`). Runtime dependencies:
-  react, react-dom, ws, and the two `@fontsource` fonts.
-- **Hosting:** one free web service on Render, Frankfurt (`render.yaml`, from a Blueprint).
-  The Node server serves the built site from `dist/` and runs the online rooms over
-  WebSocket. Render deploys `main` only after the checks on the commit pass (its Auto-Deploy
-  setting "After CI Checks Pass"); `release.yml` runs those checks. The Tag workflow
-  (`tag.yml`, as soon as Render reports a finished deploy, with a half-hourly fallback) tags a version once
-  https://kavoom.onrender.com/version serves it. Rollback (section 10) is the Render
-  dashboard: the service, Events, roll back to the previous deploy. The free server sleeps
-  after 15 idle minutes; why its waking page stays is in `DESIGN.md`.
-- **Commands:** `npm run dev` (Vite with instant reload; run `npm start` beside it for online
-  rooms), `npm run build`, `npm start` (the server on http://localhost:8080, `PORT` to
-  change), `npm run check`, `npm run format`, `npm run build && npm run e2e`,
+- **Stack:** React 19 and Vite, in **JavaScript**; the Worker (`worker/src/`) is TypeScript,
+  except `room.js`. Moving the rest is issue #4, the next step the owner chose. ESLint and
+  Prettier, `node:test` for unit tests, Playwright (Chromium) for the browser test. Node 22
+  (`.nvmrc`). Runtime dependencies: react, react-dom and the two `@fontsource` fonts.
+- **Hosting:** one Cloudflare Worker on the free plan (`worker/wrangler.jsonc`), by the
+  template's `SERVER.md`. Cloudflare serves the built site from `dist/`; each online room is a
+  Durable Object that lives in memory only. `deploy.yml` deploys every push to `main` after the
+  checks, waits until the site serves the new version, then tags the release. It needs the
+  repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Rollback (section 10)
+  is the Cloudflare dashboard: Workers, kavoom, Deployments, roll back. The game's address is
+  `homepage` in `package.json`, and nowhere else in the code. The old address on Render only
+  redirects (`render/redirect.js`).
+- **Commands:** `npm run dev` (Vite with instant reload; run `npm run worker:dev` beside it for
+  online rooms), `npm run build`, `npm run worker:dev` (the built site and the rooms in
+  Cloudflare's runtime on http://localhost:8080), `npm run check`, `npm run format`, `npm run build && npm run e2e`,
   `npm run bump -- patch|minor|major`.
 - **Layout:**
 
   ```
   index.html, vite.config.js   Vite entry page and build settings (the version comes from package.json)
   public/                      copied as they are: favicon.svg, icons/, manifest.webmanifest, sw.js
-  shared/config.js             constants: arena, physics, palette, power-ups, SERVER_URL
+  shared/config.js             constants: arena, physics, palette, power-ups
   shared/protocol.js           the online wire format: server encodes, browser decodes and checks
+  shared/limits.js             the online server's limits
+  shared/headers.js            security headers, for the site's files and the Worker
   shared/sim/                  pure simulation (no DOM, no timers): round, grid, bot, match, motion
   src/main.jsx, src/App.jsx    React entry and top component
   src/engine/                  no React: game.js (match state machine), renderer.js, input.js,
@@ -263,12 +265,17 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
   src/i18n/strings.js          Hebrew and English strings
   src/components/              ui/ (shared controls), menu/, game/, SettingsDialog, RulesDialog
   src/styles/                  base.css, menu.css, game.css (tokens on :root, logical properties)
-  server/server.js             static files from dist/, WebSocket rooms, security limits, /version
-  server/room.js               one room: lobby, match, broadcast (no sockets, unit tested)
+  worker/wrangler.jsonc        the Worker's settings: files, rooms, rate limit
+  worker/src/index.ts          /ws, /version, /healthz; sends a connection to its room
+  worker/src/gameRoom.ts       Durable Object of one room: WebSockets and timer, handed to
+  worker/src/roomHost.ts       its connections, clock and limits (no Workers API, unit tested)
+  worker/src/room.js           the room itself: lobby, match, broadcast (unit tested)
+  worker/src/lobby.ts          Durable Object for quick game, over publicRooms.ts
+  render/redirect.js           what the old address on Render runs
   scripts/                     changelog.mjs (tested helpers), bump.mjs, release-plan.mjs,
                                release-history.json (past releases and their commits)
   tests/                       node --test; tests/e2e/ the browser test
-  .github/                     checks.yml, ci.yml, release.yml, tag.yml, dependabot.yml
+  .github/                     checks.yml, ci.yml, deploy.yml, dependabot.yml
   ```
 
 - **Rules only this project has:**
@@ -277,14 +284,15 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
     `game.ui` (through `useGameUi`) and call engine methods.
   - Online, the server is the only referee; the browser sends input and draws what it is
     told, predicting heads only for display (`DESIGN.md`, section 10).
-  - The server serves only `PUBLIC_FILES` / `PUBLIC_DIRS` inside `dist/`, checked after the
-    path is resolved; a new public file means adding it there and to the server test. Any
-    change to the server's limits or headers gets a `Security` line in the CHANGELOG and an
-    update to `SECURITY.md`.
+  - Cloudflare serves whatever the build puts in `dist/`, so nothing private may go into
+    `public/`. Any change to `shared/limits.js` or `shared/headers.js` gets a `Security` line
+    in the CHANGELOG and an update to `SECURITY.md`.
+  - Durable Objects keep rooms in memory and store nothing. Files that import
+    `cloudflare:workers` stay thin; logic goes in modules Node can test.
   - In components the `style` prop is fine (React sets it through the DOM, which the policy
     allows); `index.html` has no inline script or style.
   - "Every screen has its own address" does not apply: the game is one screen whose menu and
     match are states, and a room's code leaves the address once joined (the device remembers
     the seat instead). An invite link carries the code.
-  - Cloud sessions cannot reach the live site or push tags; the owner confirms the live
+  - Cloud sessions may not reach the live site, and cannot push tags; the owner confirms the live
     version.

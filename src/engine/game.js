@@ -19,7 +19,7 @@ const ONLINE_KEYS = [
   ['KeyA', 'KeyD'],
 ];
 const PING_EVERY_MS = 2000; // how often the round trip to the server is measured
-// Sent at least this often, so the server knows we are still here (SILENT_LIMIT, server/room.js).
+// Sent at least this often, so the server knows we are still here (SILENT_LIMIT, worker/src/room.js).
 const HEARTBEAT_MS = 200;
 // The connection counts as weak when no snapshot came for this long, or the round trip
 // is longer than this, and for a while after, so the sign does not flicker.

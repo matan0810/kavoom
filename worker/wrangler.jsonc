@@ -1,0 +1,34 @@
+// Cloudflare Worker behind KAVOOM: the site's files and the online rooms, at one address.
+// Follows SERVER.md in matan0810/project-template.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "kavoom",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // The built site. Cloudflare serves these files itself, free and without running the
+  // Worker, with the headers the build writes into dist/_headers.
+  "assets": {
+    "directory": "../dist",
+    "run_worker_first": ["/ws", "/version", "/healthz"],
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+    ],
+  },
+  // The free plan offers only this kind of object. Nothing is written to its storage.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
+  // Room connections from one address in a minute. Counted by Cloudflare, stored nowhere by us.
+  "ratelimits": [
+    { "name": "JOIN_LIMITER", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
+  ],
+  // Keeps the Worker's own log lines. Cloudflare's automatic per-request log is off: it
+  // would store request headers.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+  },
+}

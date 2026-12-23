@@ -1,0 +1,102 @@
+# Every push to main is a deploy to Cloudflare: all checks run first, and only if they pass
+# are the site and the rooms published together (worker/wrangler.jsonc). Once the live site
+# serves the version, a release that has no tag yet is tagged and published on GitHub with
+# its CHANGELOG.md section.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions → Secrets):
+#   CLOUDFLARE_API_TOKEN   an account API token limited to Workers Scripts (Edit)
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account id
+# Without them the deploy fails, so a release never looks live when it is not.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Check that the Cloudflare secrets are set
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the repository's secrets."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx wrangler deploy --config worker/wrangler.jsonc
+      # A deploy that does not serve this version at the game's address is a failed deploy.
+      - name: Check that the new version is live
+        run: |
+          site="$(node -p "new URL(require('./package.json').homepage).origin")"
+          version="$(node -p "require('./package.json').version")"
+          for _ in $(seq 1 24); do
+            if curl -fsS --max-time 10 "$site/version" | grep -qF "\"version\":\"$version\"" &&
+              curl -fsS --max-time 10 "$site/" | grep -q '<div id="root">'; then
+              echo "v$version is live at $site" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$site does not serve v$version"
+          exit 1
+
+  release:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Tag and publish what is live and missing
+        run: |
+          # Every value below is checked to be a plain version or commit before any shell sees it.
+          version="$(node -p "const v = require('./package.json').version; /^\d+\.\d+\.\d+$/.test(v) ? v : ''")"
+          if [ -z "$version" ]; then echo "::error::package.json has no plain version"; exit 1; fi
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          commit="$(git log HEAD --format=%H --grep="^Release v$version\$" -n 1)"
+          if [ -z "$commit" ]; then echo "::error::No \"Release v$version\" commit on main"; exit 1; fi
+          node scripts/release-plan.mjs "$commit" "$RUNNER_TEMP/notes" > plan.tsv
+          while IFS=$'\t' read -r tag target title notes latest; do
+            if gh release view "$tag" > /dev/null 2>&1; then continue; fi
+            gh release create "$tag" --target "$target" --title "$title" \
+              --notes-file "$notes" --latest="$latest"
+            echo "Released $tag at ${target:0:7}" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < plan.tsv

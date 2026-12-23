@@ -2,13 +2,14 @@
 // undefined names). Formatting is Prettier's job, not ESLint's.
 
 import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
 import globals from 'globals';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import prettier from 'eslint-config-prettier';
 
 export default [
-  { ignores: ['dist/', 'node_modules/'] },
+  { ignores: ['dist/', 'node_modules/', 'worker/.wrangler/'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 2024, sourceType: 'module' },
@@ -45,8 +46,15 @@ export default [
     files: ['shared/**/*.js'],
     languageOptions: { globals: {} },
   },
+  // The Worker: TypeScript, except room.js until the rest of the game moves too (issue #4).
+  ...tseslint.configs.strict.map((config) => ({ ...config, files: ['worker/**/*.ts'] })),
+  { files: ['worker/**/*.ts'], languageOptions: { globals: globals.serviceworker } },
   {
-    files: ['server/**/*.js', 'scripts/**/*.mjs', 'tests/**/*.{js,cjs}', '*.config.js'],
+    files: ['worker/**/*.js'],
+    languageOptions: { globals: { crypto: 'readonly' } },
+  },
+  {
+    files: ['render/**/*.js', 'scripts/**/*.mjs', 'tests/**/*.{js,cjs,mjs}', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

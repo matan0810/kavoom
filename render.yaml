@@ -1,12 +1,13 @@
-# Render blueprint: one free web service that serves the site and the online rooms.
+# The game's old address. It only sends visitors on to Cloudflare (render/redirect.js).
 services:
   - type: web
     name: kavoom
     runtime: node
     plan: free
     branch: main # production only; dev never deploys
-    region: frankfurt # fixed when the service is created; see README
-    buildCommand: npm ci --include=dev && npm run build # dev packages hold the build tool
+    region: frankfurt # fixed when the service is created
+    # Both commands are the ones the service has always had, so nothing changes in its settings.
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: true

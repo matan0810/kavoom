@@ -6,7 +6,7 @@
 //
 // The fix: every key press is stamped with the simulation step it belongs to:
 // the one the server will have reached when the press arrives, plus a little
-// slack. The server applies it at exactly that step (server/room.js), and the
+// slack. The server applies it at exactly that step (worker/src/room.js), and the
 // screen shows that same step now. So the newest server position, moved on to
 // that step with the inputs in between, is where the server will have the head.
 //

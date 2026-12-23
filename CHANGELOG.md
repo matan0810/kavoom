@@ -7,6 +7,16 @@ breaking changes are major.
 
 ## [Unreleased]
 
+### Changed
+- The game has a new home, https://kavoom.mey-apps.workers.dev, on Cloudflare. The old address sends you there, also from a saved copy on a phone and from an invite link. Names, colours, keys and your record are kept per address, so they start fresh.
+- Online, every room runs on its own and opens near whoever creates it, so rooms no longer slow each other down.
+
+### Removed
+- The wait of about a minute for a sleeping server: it is always awake now.
+
+### Security
+- Online rooms moved to Cloudflare with new limits: 30 room connections a minute from one address, 20 connections in a room, and connections that go silent for 75 seconds are cut. The seat token never appears in an address.
+
 ## [1.8.0] - 2026-12-23
 
 ### Added

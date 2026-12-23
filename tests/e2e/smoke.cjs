@@ -4,7 +4,7 @@
 //   npm run build && npm run e2e
 //
 // Needs Playwright with a Chromium (preinstalled in cloud sessions). It is not part of
-// `npm test`, so the Render build does not download a browser. Safari and Firefox are not
+// `npm test`, because it needs a browser. Safari and Firefox are not
 // covered: only Chromium is installed in cloud sessions.
 //
 // Every step waits for a condition on the page, never for a fixed time, and gives up after
@@ -23,10 +23,9 @@ const text = (p, sel) => p.textContent(sel);
 const historyDepth = (p) => p.evaluate(() => (history.state && history.state.kavoomDepth) || 0);
 
 async function main() {
-  const { startServer } = await import('../../server/server.js');
-  const app = startServer({ port: 0, log: () => {} });
-  await new Promise((r) => app.server.once('listening', r));
-  const url = `http://localhost:${app.server.address().port}/`;
+  const { startWorker } = await import('../worker.mjs');
+  const app = await startWorker();
+  const url = `${app.origin}/`;
   const browser = await chromium.launch();
   const problems = [];
   const origin = new URL(url).origin;

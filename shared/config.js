@@ -31,9 +31,6 @@ export const PALETTE = [
 export const DEFAULT_COLORS = [0, 2, 4, 5, 7, 8];
 export const PLAYER_COLORS = DEFAULT_COLORS.map((i) => PALETTE[i].hex);
 
-// Online play: leave empty to use the server that served the page (ws://host/ws).
-// Set a full wss:// URL here if the static files are hosted somewhere else.
-export const SERVER_URL = '';
 export const FX_KEYS = ['fast', 'slow', 'thin', 'thick', 'ghost', 'reverse'];
 export const MAX_PLAYERS = 6;
 

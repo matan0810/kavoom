@@ -14,7 +14,8 @@ const show = () => {
 // The server: up or down, and what it answers.
 const server = { up: true, answers: true, sockets: [], received: [] };
 class FakeSocket {
-  constructor() {
+  constructor(url) {
+    this.url = url;
     this.readyState = 0;
     server.sockets.push(this);
     queueMicrotask(() => {
@@ -66,7 +67,7 @@ async function connected() {
     },
     () => ({ name: 'Dana', color: 3 }),
   );
-  await net.open();
+  await net.open('ABCD');
   net.send({ t: 'join', code: 'ABCD' });
   await flush();
   return { net, log };
@@ -84,6 +85,7 @@ test('a drop longer than a few seconds is ridden out, and the same seat is taken
   await advance(6000);
   assert.ok(log.includes('status:ok'));
   const rejoin = server.received.find((m) => m.t === 'rejoin');
+  assert.equal(server.sockets.at(-1).url, 'ws://x/ws?room=ABCD', 'the seat token stays out of it');
   assert.deepEqual(rejoin, { t: 'rejoin', code: 'ABCD', token: 'seat-1', name: 'Dana', color: 3 });
   net.close();
 });
@@ -138,4 +140,16 @@ test('a healthy connection is left alone when the page is shown again', async (t
   await advance(4000);
   assert.equal(server.sockets.length, before);
   net.close();
+});
+
+test('the player is still there: a sign of life goes out now and then, until it closes', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  t.after(() => mock.timers.reset());
+  const { net } = await connected();
+  await advance(31000);
+  const signs = () => server.received.filter((m) => m.t === 'alive').length;
+  assert.equal(signs(), 2);
+  net.close();
+  await advance(31000);
+  assert.equal(signs(), 2);
 });

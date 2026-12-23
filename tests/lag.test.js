@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA, BASE, DT, makeRng } from '../shared/config.js';
 import { decodeSnapshot } from '../shared/protocol.js';
-import { Room } from '../server/room.js';
+import { Room } from '../worker/src/room.js';
 import { Predictor } from '../src/engine/prediction.js';
 
 const FRAME = 1000 / 60;

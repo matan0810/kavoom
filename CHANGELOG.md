@@ -7,6 +7,8 @@ breaking changes are major.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Added
 - Your own line is marked: a white ring around its head, and your row on the scoreboard is highlighted.
 - When you are knocked out, a note says in which place, until the round ends.

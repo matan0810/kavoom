@@ -23,6 +23,7 @@ const MAX_PADS = 4; // pairs of touch buttons that fit on one screen
 const COUNTDOWN_SECONDS = 2.4; // "3, 2, 1" before a round
 const COUNT_STEP = 0.8; // seconds each countdown number stays up
 const ROUND_BREAK_SECONDS = 2.8; // pause between rounds
+export const FAST_FORWARD = 4; // local: how much faster bots finish a round nobody here plays in
 
 export class Game {
   // now: the clock, in ms. Tests pass their own.
@@ -51,6 +52,7 @@ export class Game {
     this.count = 0; // countdown number on screen, 0 for none
     this.banner = null; // { winner } between rounds
     this.result = null; // { champion, rounds } when the match is over
+    this.outPlace = 0; // the place this device's player went out in this round, 0 while in
 
     this.send = null; // online: function that sends a message to the server
     this.myIndex = -1; // online: this device's player, or -1 when watching
@@ -95,6 +97,9 @@ export class Game {
       banner: this.banner,
       result: this.result,
       padOwners,
+      me: this.myPlayer(),
+      outPlace: state === 'playing' ? this.outPlace : 0,
+      fast: this.fastForward(),
       players: hud.names.map((name, i) => ({
         index: i,
         name,
@@ -146,6 +151,7 @@ export class Game {
           draw.death(p);
           sfx.death();
           if (setup.players[p.id].human) this.haptics?.knockout();
+          if (p.id === this.myPlayer()) this.outPlace = this.round.aliveCount + 1;
           this.publish();
         },
         pickup: (p, it) => {
@@ -168,7 +174,17 @@ export class Game {
     this.acc = 0;
     this.banner = null;
     this.result = null;
+    this.outPlace = 0;
     this.publish();
+  }
+
+  // Everyone on this device is out and only bots are left: the rest of the round is run
+  // faster. Never online (the server keeps the time) and never in a match of bots only.
+  fastForward() {
+    if (this.mode !== 'local' || this.state !== 'playing' || !this.setup || !this.round)
+      return false;
+    const humans = this.round.players.filter((p) => this.setup.players[p.id].human);
+    return humans.length > 0 && humans.every((p) => !p.alive);
   }
 
   canPause() {
@@ -216,7 +232,7 @@ export class Game {
       setup.players.forEach((p, i) => {
         if (p.human) round.players[i].input = input.keys(p.keys) || input.padDir(i) || touch;
       });
-      this.acc += dt;
+      this.acc += this.fastForward() ? dt * FAST_FORWARD : dt;
       while (this.acc >= DT && !round.over) {
         round.step();
         this.acc -= DT;
@@ -239,6 +255,7 @@ export class Game {
     this.lastDir = 0;
     this.predictor.reset();
     this.trailAge.clear();
+    this.outPlace = 0;
     this.hud = {
       names: m.names,
       colors: m.colors.map((c) => PALETTE[c].hex),
@@ -293,7 +310,10 @@ export class Game {
       if (e.type === 'death') {
         draw.death(e.player);
         sfx.death();
-        if (e.player.id === this.myIndex) this.haptics?.knockout();
+        if (e.player.id === this.myIndex) {
+          this.haptics?.knockout();
+          this.outPlace = snap.players.filter((p) => p.alive).length + 1;
+        }
         died = true;
       } else if (e.type === 'pickup') {
         draw.pickup(e.player, e.item);
@@ -409,6 +429,7 @@ export class Game {
   // it is the human when there is exactly one (with two on a device, nobody is "me").
   myPlayer() {
     if (this.mode === 'online') return this.myIndex;
+    if (!this.setup) return -1;
     const humans = this.setup.players.map((p, i) => (p.human ? i : -1)).filter((i) => i >= 0);
     return humans.length === 1 ? humans[0] : -1;
   }
@@ -426,6 +447,7 @@ export class Game {
       this.sendInput();
       this.sendPing();
     } else if (!this.paused) this.stepLocal(dt);
+    this.renderer.me = this.myPlayer();
     this.renderer.draw(this.view, {
       dt: this.paused ? 0 : dt,
       intro: this.state === 'countdown',

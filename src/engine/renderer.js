@@ -18,6 +18,22 @@ export function pixelRatio(cssWidth, cssHeight, deviceRatio, isTouch) {
     ratio = Math.min(ratio, Math.sqrt(TOUCH_PIXEL_BUDGET / Math.max(1, cssWidth * cssHeight)));
   return Math.max(1, ratio);
 }
+
+// Sizes that must stay readable on a phone, where an arena unit is well under half a CSS
+// pixel. `unit` is CSS pixels per arena unit. Only the picture grows: a power-up is still
+// picked up at POWERUP_RADIUS, the same on every screen.
+const MIN_ITEM_PX = 10; // smallest radius of a power-up
+const MAX_ITEM_SCALE = 1.6;
+const NAME_UNITS = 16;
+const MIN_NAME_PX = 13;
+const MAX_NAME_UNITS = 36;
+export function itemScale(unit) {
+  return Math.min(MAX_ITEM_SCALE, Math.max(1, MIN_ITEM_PX / (POWERUP_RADIUS * unit)));
+}
+export function nameSize(unit) {
+  return Math.min(MAX_NAME_UNITS, Math.max(NAME_UNITS, MIN_NAME_PX / unit));
+}
+
 const FX_DUR = {};
 for (const d of POWERUPS) if (d.fx) FX_DUR[d.fx] = Math.max(FX_DUR[d.fx] || 0, d.dur);
 const FX_COLOR = {
@@ -147,6 +163,8 @@ export class Renderer {
     this.h = h;
     this.calm = calm; // reduced motion: no shake
     this.colors = [];
+    this.me = -1; // the player to mark as "this is you", or -1
+    this.unit = 1; // CSS pixels per arena unit, kept by fit()
     // Trails pile up on their own layer, which is copied onto the screen each
     // frame. The layer has as many pixels per arena unit as the screen, so the
     // copy is one to one: a fixed, larger layer cost weaker phones most of
@@ -222,7 +240,9 @@ export class Renderer {
       cv.width = pw;
       cv.height = ph;
     }
-    const scale = cv.width / (this.rotated ? this.h : this.w); // screen pixels per arena unit
+    const across = this.rotated ? this.h : this.w;
+    this.unit = Math.max(1, cv.clientWidth) / across;
+    const scale = cv.width / across; // screen pixels per arena unit
     if (Math.abs(scale - this.trailScale) > this.trailScale * 0.05) this.resizeTrail(scale);
   }
 
@@ -308,7 +328,7 @@ export class Renderer {
   drawItem(it) {
     const { ctx } = this;
     if (it.life < 2 && Math.floor(it.life * 6) % 2 === 0) return;
-    const pulse = 1 + Math.sin(this.clock * 4 + it.x) * 0.06;
+    const pulse = (1 + Math.sin(this.clock * 4 + it.x) * 0.06) * itemScale(this.unit);
     ctx.save();
     ctx.translate(it.x, it.y);
     ctx.scale(pulse, pulse);
@@ -357,22 +377,7 @@ export class Renderer {
       ctx.lineTo(27, 6);
       ctx.stroke();
       ctx.restore();
-      if (name) {
-        ctx.font = '600 16px Heebo, Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = color;
-        // The name sits behind the head, away from the direction arrow.
-        ctx.textBaseline = 'middle';
-        ctx.save();
-        if (this.rotated) {
-          ctx.translate(-Math.cos(p.angle) * 22, -Math.sin(p.angle) * 30);
-          ctx.rotate(-Math.PI / 2); // keep the text upright
-        } else {
-          ctx.translate(-Math.cos(p.angle) * 30, -Math.sin(p.angle) * 22);
-        }
-        ctx.fillText(name, 0, 0);
-        ctx.restore();
-      }
+      if (name) this.drawName(p, name);
     }
 
     let ring = 9;
@@ -405,6 +410,38 @@ export class Renderer {
       ctx.fillStyle = '#ffffff';
       ctx.fill();
     }
+    if (p.id === this.me) {
+      // This device's player: a white ring outside any effect rings.
+      const beat = this.calm ? 0 : Math.sin(this.clock * 5);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2, 1 / this.unit);
+      ctx.beginPath();
+      ctx.arc(0, 0, ring + 4 + beat, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // A player's name above or below the head, on the side the direction arrow does not
+  // point to, and always inside the arena. The origin is at the head.
+  drawName(p, name) {
+    const { ctx } = this;
+    const size = nameSize(this.unit);
+    ctx.save();
+    ctx.font = `600 ${size}px Heebo, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = this.colors[p.id];
+    // The head's place and heading as the screen shows them (see draw()).
+    let [x, width, down] = [p.x, this.w, Math.sin(p.angle)];
+    if (this.rotated) {
+      ctx.rotate(-Math.PI / 2); // keep the text upright
+      [x, width, down] = [this.h - p.y, this.h, Math.cos(p.angle)];
+    }
+    const half = ctx.measureText(name).width / 2 + 8;
+    const inside = Math.min(width - half, Math.max(half, x));
+    ctx.fillText(name, inside - x, (down > 0 ? -1 : 1) * (size / 2 + 18));
     ctx.restore();
   }
 

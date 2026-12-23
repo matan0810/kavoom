@@ -17,7 +17,7 @@ const ctx = new Proxy(
 );
 globalThis.window = { devicePixelRatio: 1 };
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
-const { Renderer, pixelRatio } = await import('../src/engine/renderer.js');
+const { Renderer, pixelRatio, itemScale, nameSize } = await import('../src/engine/renderer.js');
 
 function canvas(w, h) {
   return { width: 0, height: 0, clientWidth: w, clientHeight: h, getContext: () => ctx };
@@ -81,4 +81,49 @@ test('phones paint at most about half a million arena pixels; computers keep ful
   assert.equal(pixelRatio(390, 600, 3, false), 2, 'without touch the usual cap of 2');
   assert.equal(pixelRatio(2000, 1200, 2, true), 1, 'never below one canvas pixel per CSS pixel');
   assert.equal(pixelRatio(300, 200, 1, true), 1, 'never sharper than the screen');
+});
+
+test('power-ups and names stay readable on a phone and do not grow on a computer', () => {
+  const desktop = 1000 / 1120;
+  const phone = 305 / 720; // an upright phone, 390 px wide
+  assert.equal(itemScale(desktop), 1);
+  assert.ok(15 * itemScale(phone) * phone > 9.5, 'about 20 px across');
+  assert.equal(itemScale(0.1), 1.6, 'never so large that the picture lies about its reach');
+  assert.equal(nameSize(desktop), 16);
+  assert.ok(nameSize(phone) * phone >= 13);
+  assert.equal(nameSize(0.1), 36);
+});
+
+test('a name stays inside the arena and off the direction arrow', () => {
+  const drawn = [];
+  const width = 100;
+  const c = new Proxy(
+    {},
+    {
+      get: (_, k) =>
+        k === 'measureText'
+          ? () => ({ width })
+          : k === 'fillText'
+            ? (_t, x, y) => drawn.push([x, y])
+            : () => {},
+      set: () => true,
+    },
+  );
+  const r = new Renderer(1120, 720);
+  r.ctx = c;
+  r.colors = ['#fff'];
+  const at = (x, y, angle) => {
+    r.drawName({ id: 0, x, y, angle }, 'Ann');
+    return drawn.pop();
+  };
+  let [dx, dy] = at(20, 300, Math.PI / 2); // by the start edge, heading down
+  assert.ok(20 + dx - width / 2 >= 0, 'pushed in from the edge');
+  assert.ok(dy < 0, 'above a head that points down');
+  [dx, dy] = at(560, 300, -Math.PI / 2);
+  assert.equal(dx, 0);
+  assert.ok(dy > 0, 'below a head that points up');
+  r.rotated = true; // on screen: across = 720 - y, down = x
+  [dx, dy] = at(300, 710, 0);
+  assert.ok(10 + dx - width / 2 >= 0);
+  assert.ok(dy < 0);
 });

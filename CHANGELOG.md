@@ -7,6 +7,17 @@ breaking changes are major.
 
 ## [Unreleased]
 
+### Added
+- Your own line is marked: a white ring around its head, and your row on the scoreboard is highlighted.
+- When you are knocked out, a note says in which place, until the round ends.
+- On one device, once every person is out, the bots finish the round at 4 times the speed.
+
+### Changed
+- On phones, power-ups and the players' names before a round are drawn larger. How close you must get to pick up a power-up has not changed.
+
+### Fixed
+- On phones the scoreboard cut off players when more than three played, sometimes yourself; now everyone is always in view.
+
 ## [1.7.1] - 2026-11-22
 
 ### Added

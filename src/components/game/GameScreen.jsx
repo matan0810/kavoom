@@ -11,6 +11,7 @@ import { useSettings } from '../../state/SettingsContext.jsx';
 import { GameHud } from './GameHud.jsx';
 import { Arena } from './Arena.jsx';
 import { TouchPads } from './TouchPads.jsx';
+import { OutNote } from './OutNote.jsx';
 import { GameDialogs } from './GameDialogs.jsx';
 
 export function GameScreen({ ui, online }) {
@@ -121,6 +122,7 @@ export function GameScreen({ ui, online }) {
       />
       <Arena ui={ui} touchHint={coarse} />
       {padOwners.length > 0 && <TouchPads owners={padOwners} players={ui.players} />}
+      {compact && <OutNote ui={ui} />}
       <GameDialogs
         ui={ui}
         dialog={dialog}

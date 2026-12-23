@@ -173,6 +173,63 @@ async function main() {
   );
   step('landscape phone: arena between two pads');
 
+  // ---------- Six players: everyone on the board, "you" marked, out of the round ----------
+  for (const [tag, opts, out] of [
+    ['six-phone-he', { ...devices['iPhone 13'], locale: 'he-IL' }, /^נפסלת במקום 6/],
+    ['six-phone-en', { ...devices['iPhone 13'], locale: 'en-US' }, /^Out in 6th place/],
+    ['six-land-he', { ...devices['iPhone 13 landscape'], locale: 'he-IL' }, /^נפסלת במקום 6/],
+    ['six-desk-en', { viewport: { width: 1280, height: 800 }, locale: 'en-US' }, /^Out in 6th/],
+  ]) {
+    const six = await open(opts, tag);
+    const shot = (name) =>
+      process.env.SHOTS && six.screenshot({ path: `${process.env.SHOTS}/${tag}-${name}.png` });
+    await six.goto(url);
+    await shown(six, '.menu .slot');
+    for (let i = 4; i <= 6; i++) await six.click(`.slot:nth-child(${i}) .seg button:nth-child(3)`);
+    await six.click('.start-bar .btn');
+    await shown(six, '.count');
+    await until(six, () => document.querySelector('canvas.arena').clientWidth > 200);
+    await shot('count');
+    const cut = await six.$$eval('.side .scores li', (rows) => {
+      const name = (li) => li.querySelector('.who');
+      return rows
+        .filter((li) => {
+          const r = li.getBoundingClientRect();
+          const board = li.parentElement.getBoundingClientRect();
+          return (
+            r.left < board.left - 1 ||
+            r.right > board.right + 1 ||
+            r.right > innerWidth ||
+            name(li).scrollWidth > name(li).clientWidth
+          );
+        })
+        .map((li) => li.textContent);
+    });
+    assert.deepEqual(cut, [], 'all six players and their names are in view');
+    assert.equal(await six.$$eval('.side .scores li', (n) => n.length), 6);
+    assert.equal(await six.$$eval('.side .scores li.me', (n) => n.length), 1, 'one row is yours');
+    await state(six, 'playing');
+    await six.evaluate(() => (window.__kavoom.game.round.players[0].x = -50)); // into the wall
+    await shown(six, '.out-note');
+    assert.match(await text(six, '.out-note'), out);
+    assert.equal(await six.evaluate(() => window.__kavoom.game.ui.fast), true);
+    const note = await six.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const [n, a] = [r('.out-note'), r('canvas.arena')];
+      return {
+        inside: n.left >= 0 && n.right <= innerWidth && n.bottom <= innerHeight,
+        over: n.left < a.right && n.right > a.left && n.top < a.bottom && n.bottom > a.top,
+        board: n.top < r('.target').bottom && n.bottom > r('.side .scores').top,
+      };
+    });
+    assert.ok(note.inside, 'the note is on the screen');
+    if (!tag.includes('land')) assert.ok(!note.over, 'and does not cover the arena');
+    if (tag.includes('desk')) assert.ok(!note.board, 'nor the scoreboard and the target');
+    await shot('out');
+    await six.context().close();
+  }
+  step('six players: all on the board, your row marked, your place shown, bots finish fast');
+
   // ---------- Installed copy: the game opens and plays with no network ----------
   const offline = await open({ ...devices['iPhone 13'], locale: 'en-US' }, 'offline');
   await offline.goto(url);

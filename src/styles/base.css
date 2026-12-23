@@ -279,6 +279,12 @@ input[type='range'] {
   color: var(--muted);
   text-decoration: line-through;
 }
+.scores li.me {
+  background: color-mix(in srgb, var(--c) 26%, var(--panel));
+}
+.scores li.me .who {
+  font-weight: 700;
+}
 .scores li.gone {
   opacity: 0.55;
 }

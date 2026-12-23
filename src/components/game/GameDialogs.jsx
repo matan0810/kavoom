@@ -36,7 +36,7 @@ function MatchEnd({ ui, online }) {
       onClose={toMenu}
       escCloses={false}
     >
-      <Scoreboard players={ui.players} />
+      <Scoreboard players={ui.players} me={ui.me} />
     </Dialog>
   );
 }

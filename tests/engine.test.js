@@ -8,7 +8,7 @@ const ctx = () => new Proxy({}, { get: () => () => {}, set: () => true }); // ac
 globalThis.window = { devicePixelRatio: 1 };
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: ctx }) };
 
-const { Game } = await import('../src/engine/game.js');
+const { Game, FAST_FORWARD } = await import('../src/engine/game.js');
 
 const quiet = new Proxy({}, { get: () => () => {} });
 function makeInput() {
@@ -58,6 +58,66 @@ test('a new local match counts down, then plays', () => {
   run(game, 2);
   assert.equal(game.ui.state, 'playing');
   assert.equal(game.ui.count, 0);
+});
+
+const ann = { name: 'Ann', color: '#f00', human: true, keys: ['KeyA', 'KeyD'] };
+// Drive a player into the wall on the next step.
+const crash = (game, id) => (game.round.players[id].x = -50);
+
+test('once every human is out, bots finish the round faster', () => {
+  const game = new Game({ input: makeInput(), sfx: quiet });
+  game.startLocal(setup([ann, ...bots(3)]));
+  run(game, 3);
+  let before = game.round.time;
+  game.frame(0.1);
+  assert.ok(Math.abs(game.round.time - before - 0.1) < 0.02, 'normal speed while Ann plays');
+  assert.equal(game.ui.fast, false);
+  crash(game, 0);
+  game.frame(0.02);
+  assert.equal(game.ui.fast, true);
+  before = game.round.time;
+  game.frame(0.1);
+  assert.ok(Math.abs(game.round.time - before - 0.1 * FAST_FORWARD) < 0.02);
+  for (let i = 0; i < 5000 && game.ui.state === 'playing'; i++) game.frame(0.05);
+  assert.equal(game.ui.fast, false, 'over with the round');
+  run(game, 6);
+  assert.equal(game.ui.fast, false, 'and the next round is at normal speed');
+});
+
+test('no fast forward while a second human still plays, or in a match of bots only', () => {
+  const two = new Game({ input: makeInput(), sfx: quiet });
+  two.startLocal(setup([ann, { ...ann, name: 'Ben' }, ...bots(2)]));
+  run(two, 3);
+  crash(two, 0);
+  two.frame(0.02);
+  assert.equal(two.round.players[0].alive, false);
+  assert.equal(two.ui.fast, false);
+  assert.equal(two.ui.outPlace, 0, 'two people on the device: nobody is "you"');
+  const none = new Game({ input: makeInput(), sfx: quiet });
+  none.startLocal(setup(bots(3)));
+  run(none, 3);
+  crash(none, 0);
+  none.frame(0.02);
+  assert.equal(none.ui.fast, false);
+});
+
+test('your place is where you went out, and stays when others follow', () => {
+  const game = new Game({ input: makeInput(), sfx: quiet });
+  game.startLocal(setup([ann, ...bots(4)]));
+  assert.equal(game.ui.me, 0);
+  run(game, 3);
+  assert.equal(game.ui.outPlace, 0);
+  crash(game, 1);
+  game.frame(0.02);
+  crash(game, 0);
+  game.frame(0.02);
+  assert.equal(game.ui.outPlace, game.round.aliveCount + 1);
+  const place = game.ui.outPlace;
+  crash(game, 2);
+  game.frame(0.02);
+  assert.equal(game.ui.outPlace, place);
+  game.startRound();
+  assert.equal(game.ui.outPlace, 0, 'a new round starts clean');
 });
 
 test('fewer than two players do not start a match', () => {
@@ -225,6 +285,24 @@ test('an online knockout strikes the player out of the scoreboard', () => {
   );
   assert.equal(game.ui.players[1].out, true);
   assert.equal(game.ui.players[0].score, 1, 'a live point counts at once');
+});
+
+test('online, your place shows when you go out and the round keeps its speed', () => {
+  const game = new Game({ input: makeInput(), sfx: quiet });
+  const three = { order: [7, 9, 11], names: ['A', 'B', 'C'], colors: [0, 1, 2], scores: [0, 0, 0] };
+  const at = (alive) => ({
+    p: alive.map((a, i) => player(100 * (i + 1), 100, a)),
+    pts: [0, 0, 0],
+  });
+  game.onlineRound(roundMsg(three), 9);
+  game.onlineSnapshot(snap(at([1, 1, 1])));
+  assert.equal(game.ui.me, 1);
+  assert.equal(game.ui.outPlace, 0);
+  game.onlineSnapshot(snap({ ...at([1, 0, 1]), e: [['d', 1, 200, 100]] }));
+  assert.equal(game.ui.outPlace, 3);
+  assert.equal(game.ui.fast, false);
+  game.onlineRound(roundMsg(three), 9);
+  assert.equal(game.ui.outPlace, 0);
 });
 
 test('online round and match ends', () => {

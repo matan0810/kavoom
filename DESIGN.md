@@ -145,6 +145,8 @@ A circle of radius 15 on the arena. Its ring colour shows who it affects.
 - Never spawns closer than 45 to a wall or 70 to a head.
 - Picking up an active effect again resets its timer; effects do not stack. Turbo and slow cancel out.
 - Each active effect draws a ring around the head that shrinks as time runs out.
+- On a small screen the picture of a power-up grows, up to 1.6 times, to stay about 20 CSS
+  pixels across. Its reach does not change, so online every device plays by the same rule.
 
 ## 5. Scoring and match flow
 
@@ -163,8 +165,13 @@ menu → countdown (3, 2, 1) → playing → round end → countdown ...
                                                 └→ match end → rematch / menu
 ```
 
-- During the countdown each player sees their start point, a direction arrow and their name.
+- During the countdown each player sees their start point, a direction arrow and their name,
+  at least 13 CSS pixels high, above or below the head and always inside the arena.
 - Space pauses a local game and skips the round-end pause. Esc and the Back button pause. Switching tabs pauses.
+- One device, every human out: the bots left finish the round at 4 times the speed
+  (`FAST_FORWARD`). Measured with medium bots, a player in a match of six spends about 40% of
+  a round out, and this takes an average round from 27 to 20 seconds. Not in a match of bots only, and not
+  online, where the server keeps the time.
 - Leaving a match always asks first, and the game is frozen while it asks.
 
 ## 6. Bots
@@ -229,8 +236,14 @@ Touch:
 - Menu: a live bot demo on top, a bar with mode (one device / online), version, a "?" for
   the rules, sound and display settings, and language. Below it, players on one side and settings on the other.
 - Game: the scoreboard beside the arena, updated on every knockout. On small screens and
-  touch devices it is one strip above the arena with a single menu button, which opens the
-  game menu (resume, sound and display, leave).
+  touch devices it is a strip above the arena, three players to a row so that all six and
+  their names are always in view, with a single menu button, which opens the game menu
+  (resume, sound and display, leave).
+- "You": when the device has one clear player (any online seat, or exactly one human locally),
+  a white ring marks their head and their row on the scoreboard is tinted with their colour.
+  Once out, a note says in which place, until the round ends. It sits in the rail on a wide
+  screen, over the steering buttons on an upright phone, and at the arena's bottom edge on a
+  phone lying down.
 - Phone menu: one column, one row per player, key bindings hidden, controls at least 46px
   tall, and Start pinned to the bottom of the screen.
 - Back button: every dialog, the game screen and an online room own one browser history
@@ -349,7 +362,7 @@ Nobody can cheat from the browser, and everyone sees the same game.
   files served, path traversal, WebSocket origin check, junk and oversized messages,
   per-address connection cap.
 - Engine (`tests/engine.test.js`): the match state machine without a browser: countdown,
-  pause, steering, whole matches between bots, rematch, and the online round, snapshot,
+  pause, fast forward, the place you went out in, steering, whole matches between bots, rematch, and the online round, snapshot,
   knockout and match-end messages.
 - Back button (`tests/backbutton.test.js`): against a fake browser history: one entry per
   layer, Back closes the top layer, no double Back, sticky game layer, Forward undone.
@@ -360,7 +373,8 @@ Nobody can cheat from the browser, and everyone sees the same game.
   other players keep their turn, all heads move on by the same time.
 - Protocol (`tests/protocol.test.js`): a snapshot survives encode, JSON and decode; every
   message a real match sends passes the browser's check, and broken ones are refused.
-- Layout and renderer: when the arena turns upright, and that the turn is a pure rotation.
+- Layout and renderer: when the arena turns upright, that the turn is a pure rotation, and
+  that names and power-ups stay readable on a phone.
 - Settings: bad saved values are replaced or clamped, language detection.
 - Texts (`tests/i18n.test.js`): every `t('key')` in the code and every power-up has a Hebrew
   and an English text.

@@ -154,6 +154,11 @@ const STRINGS = {
   draw: { he: 'תיקו, אף אחד לא שרד', en: 'Draw. Nobody survived' },
   spaceNext: { he: 'רווח לסיבוב הבא', en: 'Space for the next round' },
   nextSoon: { he: 'הסיבוב הבא מתחיל מיד', en: 'Next round starts in a moment' },
+  outPlace: (n) => ({
+    he: `נפסלת במקום ${n}`,
+    en: `Out in ${['1st', '2nd', '3rd'][n - 1] ?? `${n}th`} place`,
+  }),
+  fastForward: { he: 'הבוטים מסיימים מהר', en: 'Bots finish fast' },
   wonMatch: (name) => ({ he: `${name} ניצח במשחק`, en: `${name} wins the match` }),
   afterRounds: (n) =>
     one(n, 'אחרי סיבוב אחד', `אחרי ${n} סיבובים`, 'After 1 round', `After ${n} rounds`),

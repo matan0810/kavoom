@@ -117,29 +117,25 @@
 .game.compact .target {
   display: none;
 }
+/* Every player is always in view: three to a row, so names have room. */
 .game.compact .side .scores {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(30%, 1fr));
+  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.game.compact .side .scores::-webkit-scrollbar {
-  display: none;
 }
 .game.compact .side .scores li {
-  flex: none;
-  grid-template-columns: 10px auto auto;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 2px 8px;
 }
 .game.compact .side .scores .dot {
   width: 10px;
   height: 10px;
 }
 .game.compact .side .scores .who {
-  max-width: 6.5em;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .game.compact .side .scores .pts {
   font-size: 1.125rem;
@@ -148,6 +144,43 @@
 .game.compact .side-actions {
   margin-top: 0;
   flex: none;
+}
+
+/* ---------- Out of the round ---------- */
+.out-note {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+  padding: 10px 18px;
+  text-align: center;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.out-note span {
+  color: var(--muted);
+}
+/* On a small screen the strip above is full, so it sits at the arena's bottom edge; with
+   the phone held upright, over the steering buttons instead. */
+.game.compact .out-note {
+  grid-area: arena;
+  align-self: end;
+  justify-self: center;
+  z-index: 1;
+  margin-block-end: 8px;
+}
+@media (orientation: portrait) {
+  .game.touch .out-note {
+    grid-area: pads;
+    align-self: center;
+    margin: 0;
+  }
+  .game.solo .out-note {
+    grid-area: 3 / 1 / 4 / -1;
+  }
 }
 
 /* ---------- Touch steering ---------- */

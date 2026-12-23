@@ -5,6 +5,7 @@
 import { game } from '../../engine/index.js';
 import { useT } from '../../state/SettingsContext.jsx';
 import { Scoreboard } from './Scoreboard.jsx';
+import { OutNote } from './OutNote.jsx';
 
 const MenuIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -31,8 +32,9 @@ export function GameHud({ ui, compact, onMenu, onPause, onResume, onSettings, on
         </strong>
         <span className="round-label">{t('round', ui.roundNo)}</span>
       </div>
-      <Scoreboard players={ui.players} />
+      <Scoreboard players={ui.players} me={ui.me} />
       <p className="hint target">{t('target', ui.target, ui.lead === 2)}</p>
+      {!compact && <OutNote ui={ui} />}
       <div className="side-actions">
         {compact ? (
           <button

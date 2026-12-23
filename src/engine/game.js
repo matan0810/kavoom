@@ -19,6 +19,13 @@ const ONLINE_KEYS = [
   ['KeyA', 'KeyD'],
 ];
 const PING_EVERY_MS = 2000; // how often the round trip to the server is measured
+// Sent at least this often, so the server knows we are still here (SILENT_LIMIT, server/room.js).
+const HEARTBEAT_MS = 200;
+// The connection counts as weak when no snapshot came for this long, or the round trip
+// is longer than this, and for a while after, so the sign does not flicker.
+const WEAK_GAP_MS = 300;
+const WEAK_ROUND_TRIP_MS = 200;
+const WEAK_FOR_MS = 3000;
 const MAX_PADS = 4; // pairs of touch buttons that fit on one screen
 const COUNTDOWN_SECONDS = 2.4; // "3, 2, 1" before a round
 const COUNT_STEP = 0.8; // seconds each countdown number stays up
@@ -31,6 +38,11 @@ export class Game {
     this.now = now;
     this.predictor = new Predictor(); // online: heads drawn ahead of the server, see prediction.js
     this.lastPing = -Infinity;
+    this.lastSent = -Infinity; // when our steering was last sent
+    this.lastNews = null; // when the last snapshot of this round came
+    this.worstGap = 0; // longest wait for a snapshot since the last ping
+    this.weakUntil = -Infinity;
+    this.weak = false; // the "weak connection" sign
     this.trailAge = new Map(); // player id -> snapshots since the server last drew trail for them
     this.input = input;
     this.sfx = sfx;
@@ -100,6 +112,7 @@ export class Game {
       me: this.myPlayer(),
       outPlace: state === 'playing' ? this.outPlace : 0,
       fast: this.fastForward(),
+      weak: this.mode === 'online' && this.weak,
       players: hud.names.map((name, i) => ({
         index: i,
         name,
@@ -253,6 +266,7 @@ export class Game {
     this.mode = 'online';
     this.myIndex = m.order.indexOf(you);
     this.lastDir = 0;
+    this.lastNews = this.now();
     this.predictor.reset();
     this.trailAge.clear();
     this.outPlace = 0;
@@ -284,6 +298,9 @@ export class Game {
       return;
     if (m.p.length !== this.hud.names.length) return; // not this round's players: ignored
     const snap = decodeSnapshot(m);
+    const now = this.now();
+    this.worstGap = Math.max(this.worstGap, now - this.lastNews);
+    this.lastNews = now;
     const first = view.players.length === 0;
     view.players = snap.players;
     view.items = snap.items;
@@ -296,7 +313,7 @@ export class Game {
       this.myIndex,
       snap.wrap,
       !snap.countingDown,
-      this.now(),
+      now,
       serverMs,
     );
     const drew = new Set(snap.segments.map(([player]) => player.id));
@@ -361,10 +378,13 @@ export class Game {
       input.keys(ONLINE_KEYS[1]) ||
       input.padDir(this.myIndex) ||
       input.touchDir();
-    if (dir === this.lastDir) return;
+    const now = this.now();
+    const changed = dir !== this.lastDir;
+    if (!changed && now - this.lastSent < HEARTBEAT_MS) return;
     this.lastDir = dir;
-    this.predictor.addInput(dir, this.now());
-    this.send({ t: 'input', d: dir });
+    this.lastSent = now;
+    const press = changed ? this.predictor.addInput(dir, now) : { k: this.predictor.seq };
+    this.send({ t: 'input', d: dir, r: this.hud.roundNo, ...press });
   }
 
   // The round trip to the server is measured with a ping every couple of seconds.
@@ -372,7 +392,22 @@ export class Game {
     const now = this.now();
     if (!this.send || now - this.lastPing < PING_EVERY_MS) return;
     this.lastPing = now;
-    this.send({ t: 'ping', c: now });
+    // The figures let the server log how connections do (SECURITY.md).
+    const [rtt, gap] = [Math.round(this.predictor.rtt), Math.round(this.worstGap)];
+    this.worstGap = 0;
+    this.send({ t: 'ping', c: now, rtt, gap });
+  }
+
+  // Keep the "weak connection" sign up to date.
+  checkConnection() {
+    const now = this.now();
+    const expecting = this.state === 'playing' || this.state === 'countdown';
+    const waited = expecting && now - this.lastNews > WEAK_GAP_MS;
+    if (waited || this.predictor.rtt > WEAK_ROUND_TRIP_MS) this.weakUntil = now + WEAK_FOR_MS;
+    const weak = now < this.weakUntil;
+    if (weak === this.weak) return;
+    this.weak = weak;
+    this.publish();
   }
 
   onlinePong(m) {
@@ -446,6 +481,7 @@ export class Game {
     if (this.mode === 'online') {
       this.sendInput();
       this.sendPing();
+      this.checkConnection();
     } else if (!this.paused) this.stepLocal(dt);
     this.renderer.me = this.myPlayer();
     this.renderer.draw(this.view, {

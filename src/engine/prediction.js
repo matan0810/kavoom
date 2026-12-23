@@ -4,45 +4,50 @@
 // the server turns the line, and the picture travels back. Without help, the
 // line answers one round trip late (often 60 to 150 ms), which feels heavy.
 //
-// The fix: the newest position from the server is already old, and it does not
-// include our most recent key presses. So we take it and replay our own recent
-// input on top, for exactly one round trip plus the time since it arrived. The
-// result is where the server will have the head once our input lands, and that
-// is what we draw.
+// The fix: every key press is stamped with the simulation step it belongs to:
+// the one the server will have reached when the press arrives, plus a little
+// slack. The server applies it at exactly that step (server/room.js), and the
+// screen shows that same step now. So the newest server position, moved on to
+// that step with the inputs in between, is where the server will have the head.
 //
-// The other players' heads are moved forward by the same amount of time, so
-// every head on the screen shows the same moment. Without that, our own head
-// would be a round trip ahead of everyone else's, and in a close call we would
-// see ourselves pass first while the server, rightly, saw the other player
-// first. We do not know what the others are pressing, so each keeps turning
-// the way its last two server positions show; when they change their mind, the
-// next message corrects it. Moving every head on our own clock also keeps the
-// picture smooth when messages arrive in bursts. Trails and knockouts are still
-// exactly what the server says: the server stays the only referee.
+// The other players' heads are moved on to the same step, so every head on the
+// screen shows the same moment. Without that, our own head would be a round
+// trip ahead of everyone else's, and in a close call we would see ourselves
+// pass first while the server, rightly, saw the other player first. Each
+// snapshot says what every player is holding; when someone changes their mind,
+// a later one corrects the guess, and the head slides to its new place instead
+// of jumping. Trails and knockouts are still exactly what the server says: the
+// server stays the only referee.
 //
 // No DOM and no clock in here: every method is given the time, so tests can
 // run it with a made-up clock.
 
 import { ARENA, DT } from '../../shared/config.js';
-import { moveHead, speedAndTurn } from '../../shared/sim/motion.js';
+import { moveHead } from '../../shared/sim/motion.js';
 
+const STEP_MS = DT * 1000;
+const SLACK_MS = 20; // spare time for a key press that travels slower than usual
 const MAX_LEAD_MS = 250; // beyond this the guess is too far ahead to trust
 const MAX_STALE_MS = 150; // a server position older than this is not extrapolated further
-const TICK_WAIT_MS = 1000 / 120; // input waits for the server's next tick: half a tick on average
-const HISTORY_MS = 1000;
+const INPUTS_KEPT = 40;
 const CLOCK_SAMPLES = 120; // about two seconds of snapshots
+const SLIDE_MS = 80; // a correction fades out over about this long
+const MAX_SLIDE = 40; // a larger correction (open walls, a long silence) is shown at once
+const NOTHING_HELD = { held: 0, seq: 0, queue: [] };
 
 export class Predictor {
   constructor() {
     this.rtt = 0; // smoothed round trip to the server in ms; 0 = not measured yet
+    this.seq = 0; // number of our latest key press; the server says which it has
     this.reset();
   }
 
   // A new round: forget the last one's input and positions, keep the measured round trip.
   reset() {
-    this.inputs = [{ at: -Infinity, dir: 0 }]; // our key presses, oldest first
+    this.inputs = []; // our recent key presses, oldest first: { seq, step, dir }
     this.me = -1; // our player, or -1 when only watching
-    this.heads = new Map(); // player id -> newest server state, see addHead
+    this.heads = new Map(); // player id -> newest server state, see addSnapshot
+    this.slides = new Map(); // player id -> { x, y, at }: a correction still fading out
     this.playingSince = null; // when the first "playing" state of this round arrived
     this.clockGaps = []; // recent (arrival time - server time) values; see serverTimeToLocal
   }
@@ -53,11 +58,24 @@ export class Predictor {
     this.rtt = this.rtt ? this.rtt * 0.8 + ms * 0.2 : ms;
   }
 
-  // We just sent this steering direction to the server.
+  // How far ahead of the newest server time the screen shows, in ms.
+  lead() {
+    return Math.min(this.rtt + SLACK_MS, MAX_LEAD_MS);
+  }
+
+  // A new steering direction. Returns what to tell the server about it: its
+  // number (k) and, once the clocks are lined up, the step it belongs to (n).
   addInput(dir, now) {
-    this.inputs.push({ at: now, dir });
-    // Keep one entry older than the window: it says what was held when the window began.
-    while (this.inputs.length > 1 && this.inputs[1].at < now - HISTORY_MS) this.inputs.shift();
+    this.seq++;
+    let step = this.inputs.at(-1)?.step ?? 0;
+    const timed = this.playingSince !== null && this.rtt > 0;
+    if (timed) {
+      const serverMs = now - Math.min(...this.clockGaps) + this.lead();
+      step = Math.max(step, Math.ceil(serverMs / STEP_MS));
+    }
+    this.inputs.push({ seq: this.seq, step, dir });
+    if (this.inputs.length > INPUTS_KEPT) this.inputs.shift();
+    return timed ? { k: this.seq, n: step } : { k: this.seq };
   }
 
   // Messages do not arrive evenly: one comes a little late, the next a little
@@ -71,53 +89,74 @@ export class Predictor {
   }
 
   // A snapshot arrived. players: everyone's state as decoded from it ({ id, x,
-  // y, angle, alive, fx }). me: our player's id, or -1. openWalls: seconds of
-  // open walls left. playing: false during the countdown. serverMs: the
-  // server's clock for this snapshot (simulation time in ms).
+  // y, angle, alive, fx, steering }). me: our player's id, or -1. openWalls:
+  // seconds of open walls left. playing: false during the countdown. serverMs:
+  // the server's clock for this snapshot (simulation time in ms).
   addSnapshot(players, me, openWalls, playing, now, serverMs) {
+    const shown = new Map(this.predictAll(now).map((h) => [h.id, h]));
     this.me = me;
     if (!playing) this.playingSince = null;
     else if (this.playingSince === null) this.playingSince = now;
     const at = playing ? this.serverTimeToLocal(serverMs, now) : now;
+    const step = Math.round(serverMs / STEP_MS);
     for (const p of players) {
-      if (p.alive) this.addHead(p, openWalls, at, serverMs);
-      else this.heads.delete(p.id);
+      if (!p.alive) {
+        this.heads.delete(p.id);
+        continue;
+      }
+      const head = { x: p.x, y: p.y, angle: p.angle };
+      const steering = p.steering ?? NOTHING_HELD;
+      this.heads.set(p.id, { head, fx: p.fx, openWalls, steering, at, step });
+    }
+    // What this news changed about where each head is right now, to be faded out.
+    this.slides.clear();
+    for (const h of this.placeAll(now)) {
+      const before = shown.get(h.id);
+      if (!before) continue;
+      const slide = { x: before.x - h.x, y: before.y - h.y, at: now };
+      if (Math.hypot(slide.x, slide.y) <= MAX_SLIDE) this.slides.set(h.id, slide);
     }
   }
 
-  // For other players, which way they are turning is read from how their angle
-  // changed since their last state: exactly as much as a full turn would, or not.
-  addHead(p, openWalls, at, serverMs) {
-    const before = this.heads.get(p.id);
-    let input = before ? before.input : 0;
-    if (before && serverMs > before.serverMs) {
-      let turned = p.angle - before.head.angle;
-      turned = Math.atan2(Math.sin(turned), Math.cos(turned)); // the short way round
-      const full = speedAndTurn(p.fx).turn * ((serverMs - before.serverMs) / 1000);
-      const way = Math.abs(turned) < full / 2 ? 0 : Math.sign(turned);
-      input = p.fx.reverse > 0 ? -way : way; // moveHead flips reversed keys back
+  // Which way a player steers at each step from `step` on: what the server has
+  // them holding, the changes it already knows of, and for our own line the key
+  // presses still on their way. One that missed its step takes effect on arrival.
+  turns(id, { steering, step }) {
+    const turns = [{ step, dir: steering.held }, ...steering.queue];
+    if (id === this.me) {
+      for (const i of this.inputs) {
+        if (i.seq > steering.seq) turns.push({ step: Math.max(i.step, step), dir: i.dir });
+      }
     }
-    const head = { x: p.x, y: p.y, angle: p.angle };
-    this.heads.set(p.id, { head, fx: p.fx, openWalls, input, at, serverMs });
+    return turns;
   }
 
-  inputAt(time) {
-    let dir = 0;
-    for (const entry of this.inputs) {
-      if (entry.at > time) break;
-      dir = entry.dir;
-    }
-    return dir;
-  }
-
-  // Where to draw each living head now: [{ id, x, y, angle, path }], or [] when
-  // there is nothing to predict (no measurement yet, countdown). path is the
-  // way from the server's position to the predicted one.
-  predictAll(now) {
+  // Where each living head is now, corrections and all: [{ id, x, y, angle,
+  // path }], or [] when there is nothing to go by (no measurement yet,
+  // countdown). path is the way from the server's position to that place.
+  placeAll(now) {
     if (this.playingSince === null || !this.rtt) return [];
     // Ease in over the first moments of a round, so heads do not jump at "go".
-    const lead = Math.min(this.rtt + TICK_WAIT_MS, MAX_LEAD_MS, now - this.playingSince);
+    const lead = Math.min(this.lead(), now - this.playingSince);
     return [...this.heads].map(([id, state]) => this.advance(id, state, lead, now));
+  }
+
+  // Where to draw each living head now: as placeAll, with the latest correction
+  // fading out instead of showing as a jump.
+  predictAll(now) {
+    return this.placeAll(now).map((h) => {
+      const slide = this.slides.get(h.id);
+      if (!slide) return h;
+      const left = Math.exp((slide.at - now) / SLIDE_MS);
+      const [dx, dy] = [slide.x * left, slide.y * left];
+      const last = h.path.length - 1;
+      // The way there bends along, so the line stays in one piece.
+      const path = h.path.map(([x, y], i) => [
+        x + dx * (last ? i / last : 1),
+        y + dy * (last ? i / last : 1),
+      ]);
+      return { ...h, x: h.x + dx, y: h.y + dy, path };
+    });
   }
 
   // Our own head only, or null. See predictAll.
@@ -125,16 +164,17 @@ export class Predictor {
     return this.predictAll(now).find((h) => h.id === this.me) || null;
   }
 
-  advance(id, { head: start, fx, openWalls, input, at }, lead, now) {
-    const age = Math.min(now - at, MAX_STALE_MS);
-    const from = at - lead; // our own input from this moment on is not in the server state yet
-    const total = (lead + age) / 1000;
+  advance(id, state, lead, now) {
+    const { head: start, fx, openWalls, at, step } = state;
+    const total = (lead + Math.min(now - at, MAX_STALE_MS)) / 1000;
+    const turns = this.turns(id, state);
     const head = { ...start };
     const path = [[head.x, head.y]];
-    for (let t = 0; t < total; t += DT) {
-      const dt = Math.min(DT, total - t);
-      const dir = id === this.me ? this.inputAt(from + t * 1000) : input;
-      moveHead(head, dir, fx, dt, ARENA, openWalls > 0);
+    let next = 0;
+    let dir = 0;
+    for (let i = 0; i * DT < total; i++) {
+      while (next < turns.length && turns[next].step <= step + i) dir = turns[next++].dir;
+      moveHead(head, dir, fx, Math.min(DT, total - i * DT), ARENA, openWalls > 0);
       path.push([head.x, head.y]);
     }
     return { id, ...head, path };

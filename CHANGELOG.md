@@ -11,15 +11,19 @@ breaking changes are major.
 - Your own line is marked: a white ring around its head, and your row on the scoreboard is highlighted.
 - When you are knocked out, a note says in which place, until the round ends.
 - On one device, once every person is out, the bots finish the round at 4 times the speed.
+- Online, a small signal sign shows when your connection is weak.
 
 ### Changed
 - On phones, power-ups and the players' names before a round are drawn larger. How close you must get to pick up a power-up has not changed.
 
 ### Fixed
+- Online, less lag: your line turns exactly where you steered it, and other players slide into place instead of jumping.
+- Online, when a player's connection stalls, a bot takes over after about half a second instead of their last key staying pressed, and gives the line back when they return. The next round waits up to 5 seconds for them.
 - On phones the scoreboard cut off players when more than three played, sometimes yourself; now everyone is always in view.
 
 ### Security
 - Updated the server's WebSocket library and the build tools, which closes two alerts about a development tool that never reaches the game.
+- The server checks and caps the new timing of key presses, and logs how connections do once a minute, in numbers only.
 
 ## [1.7.1] - 2026-11-22
 

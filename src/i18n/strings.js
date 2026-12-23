@@ -158,6 +158,7 @@ const STRINGS = {
     he: `נפסלת במקום ${n}`,
     en: `Out in ${['1st', '2nd', '3rd'][n - 1] ?? `${n}th`} place`,
   }),
+  weakSignal: { he: 'חיבור חלש', en: 'Weak connection' },
   fastForward: { he: 'הבוטים מסיימים מהר', en: 'Bots finish fast' },
   wonMatch: (name) => ({ he: `${name} ניצח במשחק`, en: `${name} wins the match` }),
   afterRounds: (n) =>

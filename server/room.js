@@ -16,7 +16,7 @@ import {
   makeRng,
   matchTarget,
 } from '../shared/config.js';
-import { encodeEvent, encodeSnapshot, round1 } from '../shared/protocol.js';
+import { MAX_WAITING_INPUTS, encodeEvent, encodeSnapshot, round1 } from '../shared/protocol.js';
 import { Round } from '../shared/sim/round.js';
 import { Match } from '../shared/sim/match.js';
 
@@ -37,6 +37,19 @@ const AUTO_START = 10; // seconds a public room waits once two people are in it
 export const SEAT_GRACE = 60;
 // The host keeps the role this long while away, then it passes to someone present.
 export const HOST_GRACE = 30;
+// A browser in a match sends something at least every 0.2 seconds (src/engine/game.js).
+// Silent this long, a bot steers their line until they are heard again.
+export const SILENT_LIMIT = 0.6;
+// The next round waits for a player who was lost less than this many seconds ago.
+export const WAIT_FOR_LOST = 5;
+// A key press may name a step at most this far ahead (0.3 seconds).
+const MAX_STEPS_AHEAD = 36;
+const MAX_REPORT_MS = 10000; // connection figures from a browser are capped here
+
+// How a member steers. held: the direction in effect; queue: presses waiting for their
+// step; seq: the last press received; silent: seconds since anything was heard; beats:
+// their browser sends the regular sign of life (older saved copies of the game do not).
+const steeringAtRest = () => ({ input: 0, queue: [], seq: 0, silent: 0, beats: false });
 
 // Control characters, angle brackets, and the invisible characters that can
 // reorder or hide text (so a name cannot be made to look like another one).
@@ -54,6 +67,9 @@ export function cleanName(name) {
     .trim();
   return s || 'Player';
 }
+
+// How the players' connections did since the last health line (server.js). Counts only.
+const newNetFigures = () => ({ roundTrips: [], pauses: [], presses: 0, latePresses: 0 });
 
 export class Room {
   // A public room is one that "quick game" puts strangers into. Nobody there is
@@ -81,6 +97,7 @@ export class Room {
     this.order = [];
     this.match = null;
     this.round = null;
+    this.net = newNetFigures();
   }
 
   // ---------- membership ----------
@@ -111,7 +128,7 @@ export class Room {
       away: 0, // seconds since the connection dropped; only counts while not connected
       token: randomUUID(),
       send,
-      input: 0,
+      ...steeringAtRest(),
     };
     this.members.push(m);
     this.pickHost();
@@ -132,7 +149,7 @@ export class Room {
       connected: true,
       token: null,
       send: null,
-      input: 0,
+      ...steeringAtRest(),
     });
   }
 
@@ -158,6 +175,7 @@ export class Room {
     m.away = 0;
     m.send = null;
     m.input = 0;
+    m.queue = [];
     this.broadcast(this.info());
   }
 
@@ -167,7 +185,7 @@ export class Room {
     m.connected = true;
     m.away = 0;
     m.send = send;
-    m.input = 0;
+    Object.assign(m, steeringAtRest());
     this.pickHost();
     m.send(JSON.stringify({ t: 'joined', code: this.code, you: m.id, token: m.token }));
     this.broadcast(this.info());
@@ -200,6 +218,7 @@ export class Room {
   tickAway(dt) {
     let changed = false;
     for (const m of this.members) {
+      m.silent += dt;
       if (m.bot || m.connected) continue;
       const before = m.away;
       m.away += dt;
@@ -247,14 +266,17 @@ export class Room {
   handle(id, msg) {
     const m = this.members.find((x) => x.id === id);
     if (!m) return;
+    m.silent = 0;
     const host = id === this.hostId;
     const lobby = this.state === 'lobby';
     switch (msg.t) {
       case 'input':
-        m.input = msg.d === 1 ? 1 : msg.d === -1 ? -1 : 0;
+        this.steer(m, msg);
         return;
       case 'ping':
-        // Echoed straight back: the browser measures the round trip with it.
+        // Echoed straight back: the browser measures the round trip with it, and reports
+        // the last result (rtt) and its longest wait for a snapshot (gap).
+        this.addReport(msg);
         if (m.send) m.send(JSON.stringify({ t: 'pong', c: Number.isFinite(msg.c) ? msg.c : 0 }));
         return;
       case 'name':
@@ -312,6 +334,63 @@ export class Room {
         return;
     }
     this.broadcast(this.info());
+  }
+
+  // An input message: { d: direction, k: number of the key press, n: the step it belongs
+  // to, r: round number }. The same k again is only a sign of life. Without k it is an
+  // older copy of the game, whose presses take effect on arrival.
+  steer(m, { d, k, n, r }) {
+    const dir = d === 1 || d === -1 ? d : 0;
+    if (!Number.isSafeInteger(k) || k < 0) {
+      m.input = dir;
+      return;
+    }
+    m.beats = true;
+    if (k <= m.seq) {
+      if (k === m.seq && !m.queue.length) m.input = dir;
+      return;
+    }
+    m.seq = k;
+    const timed =
+      this.phase === 'playing' && r === this.match.roundNo + 1 && Number.isSafeInteger(n);
+    if (!timed) {
+      m.queue = [];
+      m.input = dir;
+      return;
+    }
+    const now = this.round.stepN;
+    this.net.presses++;
+    if (n < now) this.net.latePresses++;
+    const step = Math.max(m.queue.at(-1)?.step ?? 0, Math.min(now + MAX_STEPS_AHEAD, n), now);
+    if (m.queue.length >= MAX_WAITING_INPUTS) m.queue.pop();
+    m.queue.push({ step, dir });
+  }
+
+  addReport({ rtt, gap }) {
+    if (this.state !== 'match') return;
+    const ok = (v) => Number.isFinite(v) && v > 0;
+    if (ok(rtt)) this.net.roundTrips.push(Math.min(MAX_REPORT_MS, rtt));
+    if (ok(gap)) this.net.pauses.push(Math.min(MAX_REPORT_MS, gap));
+  }
+
+  // The figures since the last call.
+  takeNetFigures() {
+    const figures = this.net;
+    this.net = newNetFigures();
+    return figures;
+  }
+
+  // True while a person's line is steered by a stand-in: gone, or not heard from.
+  isLost(m) {
+    return !m.connected || (m.beats && m.silent > SILENT_LIMIT);
+  }
+
+  // Someone in the match dropped a moment ago and may be right back.
+  waitingForLost() {
+    return this.order.some(
+      ({ m, bot, out }) =>
+        !bot && !out && this.members.includes(m) && this.isLost(m) && m.silent < WAIT_FOR_LOST,
+    );
   }
 
   // ---------- match ----------
@@ -382,6 +461,7 @@ export class Room {
       },
     });
     this.order.forEach((e, i) => e.out && this.round.retire(i, { silent: true }));
+    for (const { m } of this.order) m.queue = []; // steps count from zero again
     this.phase = 'countdown';
     this.timer = COUNTDOWN;
     this.acc = 0;
@@ -428,6 +508,10 @@ export class Room {
       countdown: this.timer,
       segments: this.pending,
       events: this.events,
+      steering: this.order.map(({ m }, i) => {
+        const line = this.round.players[i];
+        return { held: line.bot ? line.input : m.input, seq: m.seq, queue: m.queue };
+      }),
     });
     for (const s of this.pending) this.segLog.push(s);
     this.pending = [];
@@ -454,16 +538,12 @@ export class Room {
       this.order.forEach((e, i) => {
         if (e.bot) return;
         const p = r.players[i];
-        if (e.m.connected) {
-          p.bot = null;
-          p.input = e.m.input;
-        } else {
-          p.bot = BOT_LEVELS.medium; // stand-in while the player is away
-        }
+        p.bot = this.isLost(e.m) ? BOT_LEVELS.medium : null; // a stand-in until they are back
       });
       this.acc += dt;
       let n = 0;
       while (this.acc >= DT && n < MAX_STEPS_PER_TICK && !r.over) {
+        this.applyInputs();
         r.step();
         this.acc -= DT;
         n++;
@@ -476,8 +556,19 @@ export class Room {
       if (r.over) this.endRound();
     } else if (this.phase === 'roundEnd') {
       this.timer -= dt;
-      if (this.timer <= 0) this.startRound();
+      if (this.timer <= 0 && !(this.timer > -WAIT_FOR_LOST && this.waitingForLost()))
+        this.startRound();
     }
+  }
+
+  // Each person's key presses take effect at the step they name.
+  applyInputs() {
+    this.order.forEach(({ m, bot }, i) => {
+      if (bot) return;
+      while (m.queue.length && m.queue[0].step <= this.round.stepN) m.input = m.queue.shift().dir;
+      const line = this.round.players[i];
+      if (!line.bot) line.input = m.input;
+    });
   }
 
   // Public lobby: count down while at least two people are here, and tell the

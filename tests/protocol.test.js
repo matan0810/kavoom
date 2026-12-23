@@ -32,10 +32,33 @@ test('a snapshot survives the trip through JSON', () => {
         countdown: -0.2,
         segments: [[1, 10, 20, 30.5, 40, 3]],
         events: [],
+        steering: [
+          { held: 1, seq: 4, queue: [] },
+          { held: 0, seq: 0, queue: [] },
+          {
+            held: -1,
+            seq: 9,
+            queue: [
+              { step: 901, dir: 0 },
+              { step: 905, dir: 1 },
+            ],
+          },
+        ],
       }),
     ),
   );
+  assert.ok(checkServerMessage(wire));
   const snap = decodeSnapshot(wire);
+  assert.deepEqual(snap.players[0].steering, { held: 1, seq: 4, queue: [] });
+  assert.deepEqual(snap.players[2].steering.queue, [
+    { step: 901, dir: 0 },
+    { step: 905, dir: 1 },
+  ]);
+  const older = { ...wire };
+  delete older.i;
+  assert.deepEqual(decodeSnapshot(older).players[2].steering, { held: 0, seq: 0, queue: [] });
+  for (const i of [[[2, 0]], [[0]], [[0, -1]], [[0, 1, 5]], [[0, 1, 5, 7]], [['0', 1]], 5])
+    assert.equal(checkServerMessage({ ...wire, i }), false, JSON.stringify(i));
 
   assert.equal(snap.countingDown, false);
   assert.equal(snap.countdown, 0, 'never negative');
@@ -70,7 +93,13 @@ test('the countdown flag and time are carried', () => {
     hooks: {},
   });
   const snap = decodeSnapshot(
-    encodeSnapshot(round, { countingDown: true, countdown: 1.64, segments: [], events: [] }),
+    encodeSnapshot(round, {
+      countingDown: true,
+      countdown: 1.64,
+      segments: [],
+      events: [],
+      steering: [],
+    }),
   );
   assert.equal(snap.countingDown, true);
   assert.equal(snap.countdown, 1.6);
@@ -87,7 +116,13 @@ test('events decode to what the renderer hooks expect', () => {
   const snap = decodeSnapshot(
     JSON.parse(
       JSON.stringify(
-        encodeSnapshot(round, { countingDown: false, countdown: 0, segments: [], events }),
+        encodeSnapshot(round, {
+          countingDown: false,
+          countdown: 0,
+          segments: [],
+          events,
+          steering: [],
+        }),
       ),
     ),
   );
@@ -121,6 +156,8 @@ test("every message a real match sends passes the browser's check", () => {
   room.handle(a.id, { t: 'ping', c: 12.5 });
   room.handle(a.id, { t: 'start' });
   for (let i = 0; i < 60 * 300 && room.state === 'match'; i++) {
+    const at = { r: room.match.roundNo + 1, n: room.round.stepN + 10 };
+    if (i % 5 === 0) room.handle(a.id, { t: 'input', d: (i % 3) - 1, k: i + 1, ...at });
     if (i === 60 * 20) room.handle(b.id, { t: 'leave' });
     room.tick(1 / 60);
   }

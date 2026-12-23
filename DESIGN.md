@@ -36,7 +36,7 @@ src/main.jsx             mounts the app
 src/App.jsx              picks the screen (menu or game), owns the online room
 src/engine/              plain JavaScript, no React:
   game.js                  match state machine for local and online play
-  prediction.js            online: our own head drawn ahead of the server
+  prediction.js            online: heads drawn ahead of the server, timed input
   haptics.js               vibration on knockout
   renderer.js              canvas drawing, particles and effects
   input.js, audio.js       keyboard and touch state, WebAudio sound effects
@@ -327,20 +327,33 @@ Nobody can cheat from the browser, and everyone sees the same game.
   can wake up holding a dead connection).
 - A room with no connected person freezes its match, and is closed after 60 seconds, or at
   once when no person holds a seat at all.
-- Prediction of your own head: a key press takes one round trip to come back from the
-  server, so the server's position for your line is always old. The browser measures the
-  round trip with a ping every two seconds, takes the newest server position, and replays
-  your own recent input on top of it for one round trip (at most 250 ms), using the same
-  movement code as the simulation (`shared/sim/motion.js`). Your head and the short stretch
-  behind it are drawn there; the stretch is redrawn every frame and replaced by the real
-  trail as it arrives. Snapshots carry the server's step count, so the timing follows the
-  server's clock and not the uneven arrival of messages.
-- The other players' heads are moved on by the same time, so every head shows the same
-  moment and a close call looks the way the server judges it. Their input is unknown, so
-  each keeps turning the way its last two server positions show (a full turn or straight);
-  the next message corrects a change of mind. Measured through 140 ms of round trip with
-  uneven delivery, another player's head used to stand still in about a third of the frames
-  and jump in others; predicted, it moves evenly in every frame.
+- Timed input: a key press takes time to reach the server and its effect takes time to come
+  back. So every press names the simulation step it belongs to: the one the server will have
+  reached when it arrives, plus 20 ms of slack (at most 250 ms ahead in all). The server
+  applies it at exactly that step, and the browser draws that step already now, so the line
+  answers at once and goes where the server will have it. A press that comes too late counts
+  on arrival. The browser measures the round trip with a ping every two seconds, and lines up
+  the clocks by the server's step count, not by the uneven arrival of messages.
+- Every head is drawn at that same step, so a close call looks the way the server judges it.
+  Each snapshot says what every player is holding and which presses are waiting for their
+  step; a player who then changes their mind makes the guess wrong for a moment. A correction
+  slides into place over about 80 ms instead of showing as a jump (one of over 40 units, such
+  as a line coming back through an open wall, is shown at once). The movement code is the
+  simulation's own (`shared/sim/motion.js`), and the stretch from the real trail to the head is
+  redrawn every frame until the real trail arrives.
+- Measured with the real room and prediction code over made-up lines, four players: at about
+  60 to 100 ms of round trip no head jumps, and your own is within a tenth of a unit of the
+  truth. At 110 ms and more with 60 ms of unevenness and a 0.3 second break every five
+  seconds, fewer than one drawn head in a hundred jumps, and 5% of the time your own head is
+  more than 5 to 7 units off. The plan behind this and what was rejected: issue #9.
+- A silent player: the browser sends a sign of life five times a second. After 0.6 seconds
+  without one a medium bot steers the line, until the player is heard again (a longer limit
+  would leave the last key held down; a shorter one would take over in every hiccup). The next
+  round waits for a player lost less than 5 seconds ago. Older saved copies of the game send
+  no sign of life and are left alone.
+- A "weak connection" sign (signal bars) shows for at least 3 seconds after 0.3 seconds with
+  no snapshot, or while the round trip is over 200 ms: beside the round number, or on the
+  corner of the menu button on a small screen.
 - Load, measured (November 2026, on the development machine): a five-person match costs
   the server about 2 to 3 ms of CPU per 100 ms on average. Node's own background work (memory
   clean-up, compiling) adds short bursts of up to about 20 to 30 ms in a 100 ms window, a few
@@ -348,7 +361,8 @@ Nobody can cheat from the browser, and everyone sees the same game.
   own CPU limit metric reads 0.15), so such a burst can pause the server for the rest of that
   window. Snapshots at 30 a second did
   not reduce this and made other heads jump, so they stay at 60. While anyone plays, the
-  server logs once a minute: rooms, players, CPU, and ticks that ran more than 50 ms late.
+  server logs once a minute: rooms, players, CPU, ticks that ran more than 50 ms late, and
+  how the connections did: round trips, long waits for a snapshot, late key presses.
 - Trails, power-ups and knockouts are drawn exactly as the server sends them; the server
   stays the only referee, and should be close to the players (Render, Frankfurt).
 
@@ -369,9 +383,10 @@ Nobody can cheat from the browser, and everyone sees the same game.
   layer, Back closes the top layer, no double Back, sticky game layer, Forward undone.
 - Service worker (`tests/sw.test.js`): in a sandbox with a fake network and cache: what is
   saved, the waking-up page never replacing the game, releases, no network.
-- Prediction (`tests/prediction.test.js`): the head moves exactly as in the round; with a
-  simulated 120 ms connection the predicted head stays within a line's width of the truth;
-  other players keep their turn, all heads move on by the same time.
+- Prediction (`tests/prediction.test.js`): the head moves exactly as in the round, key presses
+  name their step, corrections slide, all heads move on by the same time.
+- Lag (`tests/lag.test.js`): the real room and predictors over a slow, uneven line: your own
+  line goes where you steered it, no jumps, and a long break brings a stand-in.
 - Protocol (`tests/protocol.test.js`): a snapshot survives encode, JSON and decode; every
   message a real match sends passes the browser's check, and broken ones are refused.
 - Layout and renderer: when the arena turns upright, that the turn is a pure rotation, and

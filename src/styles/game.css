@@ -144,6 +144,24 @@
 .game.compact .side-actions {
   margin-top: 0;
   flex: none;
+  position: relative;
+}
+.game.compact .weak-signal {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: -4px;
+  z-index: 1;
+  padding: 3px;
+  background: var(--panel);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.weak-signal {
+  display: inline-flex;
+  color: #ffd23f;
+}
+.weak-signal svg {
+  fill: currentColor;
 }
 
 /* ---------- Out of the round ---------- */

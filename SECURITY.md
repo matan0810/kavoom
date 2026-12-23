@@ -8,7 +8,9 @@ Update it whenever any of these change (CLAUDE.md, section 4).
 **On the server:** nothing lasting. There are no accounts and no database. An online player's
 name, colour and seat token live in server memory only while their room is open. The server
 records no IP addresses; it counts connections per address in memory, to cap them. While
-people play it logs one line a minute with counts only: rooms, players, CPU, late ticks.
+people play it logs once a minute, with numbers only: rooms, players, CPU, late ticks, and for
+all players together the round trips, the longest waits for a snapshot and the late key
+presses. Each browser reports its round trip and longest wait with its ping.
 
 **On a device** (`localStorage`, each read back is parsed and checked, never cast; a bad value
 means the default):
@@ -37,7 +39,7 @@ policy and a line here.
 | Script injection (XSS)                     | Player text is rendered as React text; the policy allows only the site's own files and no inline code; Trusted Types allow only `/sw.js`    | server test (headers), e2e (no violations)       |
 | Fake names that imitate another player     | Names lose control, invisible and text-reordering characters and angle brackets; ten characters at most                                      | room test (`cleanName`)                          |
 | Server files or source code read over HTTP | Only `PUBLIC_FILES` / `PUBLIC_DIRS` in `dist/` are served, checked after the path is resolved; malformed paths are a 400                     | server test (traversal, encoded paths)           |
-| A forged or broken message from a client   | Every value checked against a closed list, every number clamped, unknown messages ignored; 2 KB and 200 messages a second per connection    | room and server tests                            |
+| A forged or broken message from a client   | Every value checked against a closed list, every number clamped, waiting key presses capped at 20, unknown messages ignored; 2 KB and 200 messages a second per connection    | room and server tests                            |
 | A broken or hostile message from the server | Every message's shape is checked in the browser and a bad one is dropped                                                                    | protocol test (all of a real match's messages)   |
 | Cheating from the browser                  | The server runs the game; the browser only sends left, right or straight                                                                    | room test (input values)                         |
 | Guessing room codes                        | 30 create or join attempts a minute per address; the host can lock the door                                                                 | server test                                      |

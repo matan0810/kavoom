@@ -6,6 +6,7 @@ import { game } from '../../engine/index.js';
 import { useT } from '../../state/SettingsContext.jsx';
 import { Scoreboard } from './Scoreboard.jsx';
 import { OutNote } from './OutNote.jsx';
+import { WeakSignal } from './WeakSignal.jsx';
 
 const MenuIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -30,12 +31,14 @@ export function GameHud({ ui, compact, onMenu, onPause, onResume, onSettings, on
         <strong className="brand" dir="ltr">
           KAVOOM
         </strong>
+        {!compact && ui.weak && <WeakSignal />}
         <span className="round-label">{t('round', ui.roundNo)}</span>
       </div>
       <Scoreboard players={ui.players} me={ui.me} />
       <p className="hint target">{t('target', ui.target, ui.lead === 2)}</p>
       {!compact && <OutNote ui={ui} />}
       <div className="side-actions">
+        {compact && ui.weak && <WeakSignal />}
         {compact ? (
           <button
             type="button"

@@ -260,7 +260,7 @@ test("an online round finds this device's player and follows the server's snapsh
   assert.equal(game.ui.state, 'playing');
   assert.equal(game.view.players.length, 2);
 
-  // Input is sent only when it changes.
+  // Input is sent when it changes (and now and then as a sign of life, tested below).
   input.dir = -1;
   game.frame(0.016);
   game.frame(0.016);
@@ -269,8 +269,8 @@ test("an online round finds this device's player and follows the server's snapsh
   assert.deepEqual(
     sent.filter((m) => m.t === 'input'),
     [
-      { t: 'input', d: -1 },
-      { t: 'input', d: 0 },
+      { t: 'input', d: -1, r: 1, k: 1 },
+      { t: 'input', d: 0, r: 1, k: 2 },
     ],
   );
   assert.equal(sent.filter((m) => m.t === 'ping').length, 1, 'one ping to measure the round trip');
@@ -397,6 +397,7 @@ test('online, our own head is drawn ahead of the server once the round trip is k
   game.onlinePong({ t: 'pong', c: ping.c });
   clock += 500;
   game.onlineSnapshot(snap({ n: 70, g: [[0, 99, 100, 100, 100, 3]] })); // 70 steps = 583 ms later
+  game.predictor.slides.clear(); // this server's line stood still: not the point here
   const head = game.predictedHead();
   assert.ok(head.x > 100 + 5 && head.x < 100 + 20, 'about a round trip ahead along its heading');
   assert.equal(head.id, 0);
@@ -429,4 +430,52 @@ test('an online round takes its lead from the server, and 2 from an older one', 
   assert.equal(game.ui.lead, 1);
   game.onlineRound(roundMsg(), 7);
   assert.equal(game.ui.lead, 2);
+});
+
+test('online, a held key is repeated as a sign of life and a change names its step', () => {
+  let clock = 1000;
+  const sent = [];
+  const input = makeInput();
+  const game = new Game({ input, sfx: quiet, now: () => clock });
+  game.send = (m) => sent.push(m);
+  game.onlineRound(roundMsg(), 7);
+  game.onlinePong({ t: 'pong', c: clock - 80 });
+  game.onlineSnapshot(snap({ n: 60 }));
+  const inputs = () => sent.filter((m) => m.t === 'input');
+  input.dir = 1;
+  game.frame(0.016);
+  assert.deepEqual(inputs(), [{ t: 'input', d: 1, r: 1, k: 1, n: 72 }]);
+  for (let i = 0; i < 30; i++) {
+    clock += 10;
+    game.frame(0.01);
+  }
+  assert.deepEqual(inputs().at(-1), { t: 'input', d: 1, r: 1, k: 1 });
+  assert.equal(inputs().length, 2, 'five a second, not one every frame');
+});
+
+test('online, the weak connection sign comes on in a silence and goes off after a while', () => {
+  let clock = 1000;
+  const game = new Game({ input: makeInput(), sfx: quiet, now: () => clock });
+  const sent = [];
+  game.send = (m) => sent.push(m);
+  game.onlineRound(roundMsg(), 7);
+  const go = (ms, news) => {
+    for (let i = 0; i < ms / 20; i++) {
+      clock += 20;
+      if (news) game.onlineSnapshot(snap());
+      game.frame(0.02);
+    }
+  };
+  go(500, true);
+  assert.equal(game.ui.weak, false);
+  go(400, false);
+  assert.equal(game.ui.weak, true);
+  go(1000, true);
+  assert.equal(game.ui.weak, true, 'no flicker');
+  go(2500, true);
+  assert.equal(game.ui.weak, false);
+  assert.ok(Math.max(...sent.filter((m) => m.t === 'ping').map((m) => m.gap)) >= 400);
+  game.onlineRoundEnd({ t: 'roundEnd', winner: 0, scores: [1, 0], champion: -1, rounds: 1 });
+  go(1500, false);
+  assert.equal(game.ui.weak, false, 'no snapshots are due between rounds');
 });

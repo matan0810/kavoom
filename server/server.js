@@ -22,6 +22,7 @@ const { version: VERSION } = JSON.parse(
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const TICK_MS = 1000 / 60;
+const LONG_PAUSE_MS = 150; // a wait for a snapshot that a player would notice
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 export const LIMITS = {
@@ -318,19 +319,39 @@ export function startServer({
   let last = performance.now();
   // Health of the game loop, logged once a minute while anyone plays: whether
   // ticks ran late (the server stalled, for example on a CPU limit) and how
-  // much CPU the process used. Counts only, nothing about players.
+  // much CPU the process used. And how the players' connections did, over all
+  // rooms together. Numbers only, nothing that says who played.
   const health = { late: 0, worst: 0, cpu: process.cpuUsage(), since: performance.now() };
   const reportHealth = () => {
     const now = performance.now();
     const used = process.cpuUsage(health.cpu);
     const cpu = ((used.user + used.system) / 1000 / (now - health.since)) * 100;
     let players = 0;
-    for (const room of rooms.values()) players += room.humans().length;
+    const net = { roundTrips: [], pauses: [], presses: 0, latePresses: 0 };
+    for (const room of rooms.values()) {
+      players += room.humans().length;
+      const figures = room.takeNetFigures();
+      net.roundTrips.push(...figures.roundTrips);
+      net.pauses.push(...figures.pauses);
+      net.presses += figures.presses;
+      net.latePresses += figures.latePresses;
+    }
     if (players > 0) {
       log(
         `health: ${rooms.size} rooms, ${players} players, cpu ${cpu.toFixed(1)}%, ` +
           `ticks over 50 ms late: ${health.late}, worst ${health.worst.toFixed(0)} ms`,
       );
+      if (net.roundTrips.length) {
+        const trips = net.roundTrips.sort((a, b) => a - b);
+        const long = net.pauses.filter((ms) => ms > LONG_PAUSE_MS).length;
+        log(
+          `connections: round trip median ${trips[trips.length >> 1].toFixed(0)} ms, ` +
+            `worst ${trips.at(-1).toFixed(0)} ms; pauses over ${LONG_PAUSE_MS} ms in ` +
+            `${long} of ${net.pauses.length} reports, worst ` +
+            `${Math.max(0, ...net.pauses).toFixed(0)} ms; ` +
+            `late key presses ${net.latePresses} of ${net.presses}`,
+        );
+      }
     }
     Object.assign(health, { late: 0, worst: 0, cpu: process.cpuUsage(), since: now });
   };

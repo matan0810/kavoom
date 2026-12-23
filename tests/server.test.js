@@ -306,6 +306,7 @@ test('while people play, the game loop health is logged with counts only', () =>
       const host = await join(port, { t: 'create', name: 'Secret Name' });
       host.ws.send(JSON.stringify({ t: 'addBot' }));
       host.ws.send(JSON.stringify({ t: 'start' }));
+      host.ws.send(JSON.stringify({ t: 'ping', c: 1, rtt: 84, gap: 210 }));
       await new Promise((r) => setTimeout(r, 400));
       host.ws.close();
     },
@@ -316,6 +317,11 @@ test('while people play, the game loop health is logged with counts only', () =>
     assert.match(
       lines[0],
       /^health: 1 rooms, 1 players, cpu [\d.]+%, ticks over 50 ms late: \d+, worst -?\d+ ms$/,
+    );
+    assert.equal(
+      logged.find((l) => l.startsWith('connections:')),
+      'connections: round trip median 84 ms, worst 84 ms; pauses over 150 ms in 1 of 1 reports, ' +
+        'worst 210 ms; late key presses 0 of 0',
     );
     assert.ok(!logged.some((l) => l.includes('Secret Name')), 'no player data in the log');
   }));

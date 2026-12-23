@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, cleanName, SEAT_GRACE, HOST_GRACE } from '../server/room.js';
+import {
+  Room,
+  cleanName,
+  SEAT_GRACE,
+  HOST_GRACE,
+  SILENT_LIMIT,
+  WAIT_FOR_LOST,
+} from '../server/room.js';
 
 function client() {
   const c = { log: [] };
@@ -463,4 +470,118 @@ test('only the host picks the rule, in the lobby, from the two choices', () => {
   assert.equal(room.settings.leavers, 'bot');
   room.handle(ma.id, { t: 'set', key: 'leavers', val: 'out' });
   assert.equal(room.settings.leavers, 'out');
+});
+
+// A match of two people in its first round, past the countdown.
+function playing() {
+  const all = setup();
+  all.room.handle(all.ma.id, { t: 'start' });
+  run(all.room, 2.5);
+  const press = (m, d, k, n) => all.room.handle(m.id, { t: 'input', d, k, n, r: 1 });
+  return { ...all, press };
+}
+
+test('a key press takes effect at the step it names', () => {
+  const { room, ma, b, press } = playing();
+  const line = room.round.players[0];
+  const due = room.round.stepN + 9;
+  press(ma, 1, 1, due);
+  room.tick(1 / 60);
+  assert.equal(line.input, 0, 'not yet');
+  assert.deepEqual(b.last('s').i[0], [0, 1, due, 1], 'everyone is told what is coming');
+  const { angle } = line;
+  while (room.round.stepN < due) (room.applyInputs(), room.round.step());
+  assert.equal(line.angle, angle, 'straight up to the step before');
+  room.applyInputs();
+  room.round.step();
+  assert.ok(line.angle > angle);
+});
+
+test('odd steps are put in range: late ones count on arrival, far ones are brought near', () => {
+  const { room, ma, press } = playing();
+  press(ma, 1, 1, 0);
+  room.tick(1 / 60);
+  assert.equal(room.round.players[0].input, 1);
+  press(ma, -1, 2, 1e9);
+  run(room, 0.4);
+  assert.equal(room.round.players[0].input, -1);
+  assert.deepEqual([room.net.presses, room.net.latePresses], [2, 1]);
+  room.handle(ma.id, { t: 'input', d: 1, k: 3, n: 1e9, r: 77 }); // another round's step
+  assert.equal(ma.input, 1);
+  for (const k of [-1, NaN, '4', null]) room.handle(ma.id, { t: 'input', d: 'x', k });
+  assert.equal(ma.seq, 3);
+  for (let k = 4; k < 200; k++) press(ma, k % 2, k, room.round.stepN + 30);
+  assert.ok(ma.queue.length <= 20, 'the queue is capped');
+});
+
+test('a repeated press is a sign of life, not a new one, and heals a lost release', () => {
+  const { room, ma, press } = playing();
+  press(ma, 1, 5, 0);
+  room.tick(1 / 60);
+  press(ma, -1, 4, 0);
+  assert.equal(ma.queue.length, 0, 'an old number is ignored');
+  press(ma, 0, 5);
+  assert.equal(ma.input, 0);
+});
+
+test('a player who goes silent is steered by a bot until heard again', () => {
+  const { room, ma, mb, press } = playing();
+  press(ma, 1, 1, 0);
+  room.handle(mb.id, { t: 'input', d: 1 }); // an older copy of the game: sends no sign of life
+  run(room, SILENT_LIMIT - 0.1);
+  assert.equal(room.round.players[0].bot, null);
+  run(room, 0.2);
+  assert.ok(room.round.players[0].bot, 'a stand-in steers');
+  assert.equal(room.round.players[1].bot, null, 'older copies are not taken for lost');
+  press(ma, -1, 2);
+  room.tick(1 / 60);
+  assert.equal(room.round.players[0].bot, null);
+  assert.equal(room.round.players[0].input, -1);
+});
+
+test('the next round waits a little for a player who was just lost', () => {
+  const lose = (goneFor, back) => {
+    const { room, a, b, ma, mb } = playing();
+    room.round.retire(1);
+    room.tick(1 / 60);
+    assert.equal(room.phase, 'roundEnd');
+    const rest = room.timer;
+    mb.silent = goneFor;
+    room.disconnect(mb.id);
+    if (back) {
+      run(room, rest + 1);
+      assert.equal(room.phase, 'roundEnd', 'still waiting');
+      room.reconnect(b.last('joined').token, b.send);
+      room.tick(1 / 60);
+      assert.equal(room.phase, 'countdown', 'back: on with it');
+      return 0;
+    }
+    let waited = -rest;
+    while (room.phase === 'roundEnd') {
+      room.tick(1 / 60);
+      waited += 1 / 60;
+    }
+    assert.ok(a.log.length && ma.connected);
+    return waited;
+  };
+  lose(0, true);
+  assert.ok(Math.abs(lose(0) - (WAIT_FOR_LOST - 3)) < 0.1, 'five seconds from the drop');
+  assert.ok(lose(20) < 0.1, 'someone long gone holds nobody up');
+});
+
+test('connection figures from a browser are checked, and handed over once', () => {
+  const { room, ma } = playing();
+  for (const [rtt, gap] of [
+    [80, 40],
+    [1e12, -5],
+    ['90', null],
+  ])
+    room.handle(ma.id, { t: 'ping', c: 1, rtt, gap });
+  assert.deepEqual(room.takeNetFigures(), {
+    roundTrips: [80, 10000],
+    pauses: [40],
+    presses: 0,
+    latePresses: 0,
+  });
+  assert.deepEqual(room.takeNetFigures().roundTrips, []);
 });

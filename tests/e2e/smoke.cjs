@@ -414,6 +414,21 @@ async function main() {
   );
   step('online: both in the match, snapshots arriving');
 
+  // The browser and the server agree on the timing of a key press, and a silence shows the sign.
+  await guest.keyboard.down('ArrowLeft');
+  await guest.waitForFunction(() => window.__kavoom.game.view.players[1].steering.held === -1);
+  await guest.keyboard.up('ArrowLeft');
+  assert.equal(await guest.$$eval('.weak-signal', (n) => n.length), 0);
+  await guest.evaluate(() => {
+    const { game } = window.__kavoom;
+    game.onlineSnapshot = () => {}; // as if nothing came through
+    game.state = 'playing';
+  });
+  await guest.waitForSelector('.weak-signal');
+  if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/weak-guest.png` });
+  await guest.evaluate(() => delete window.__kavoom.game.onlineSnapshot);
+  step('online: a key press reaches the server, and a weak connection shows its sign');
+
   // The guest's page reloads mid-match (a phone that dropped the tab): back in the same seat.
   await guest.reload();
   await guest.waitForSelector('.game');

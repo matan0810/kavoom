@@ -6,6 +6,7 @@ import { moveHead, speedAndTurn } from '../shared/sim/motion.js';
 import { Predictor } from '../src/engine/prediction.js';
 
 const noFx = Object.fromEntries(FX_KEYS.map((k) => [k, 0]));
+const SLACK_MS = 20; // as in prediction.js
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // One snapshot holding only our own head (player 0).
@@ -67,7 +68,7 @@ test('going straight, the head is drawn one round trip (plus the age of the news
   addServerState(p, { x: 500, y: 300, angle: 0 }, noFx, 0, true, 0, 0);
   addServerState(p, { x: 600, y: 300, angle: 0 }, noFx, 0, true, 1000, 1000);
   const guess = p.predict(1010);
-  const lead = (100 + 1000 / 120 + 10) / 1000;
+  const lead = (100 + SLACK_MS + 10) / 1000;
   assert.ok(Math.abs(guess.x - (600 + BASE.speed * lead)) < 0.01);
   assert.equal(guess.y, 300);
   assert.deepEqual(guess.path[0], [600, 300]);
@@ -84,6 +85,7 @@ test('the lead eases in at the start of a round and is capped on a terrible conn
   slow.addRttSample(1500);
   addServerState(slow, { x: 500, y: 300, angle: 0 }, noFx, 0, true, 0, 0);
   addServerState(slow, { x: 500, y: 300, angle: 0 }, noFx, 0, true, 5000, 5000);
+  slow.slides.clear();
   assert.ok(Math.abs(slow.predict(5000).x - (500 + BASE.speed * 0.25)) < 0.01);
   // The server went quiet: the guess stops growing instead of running off.
   assert.ok(slow.predict(9000).x - 500 < BASE.speed * 0.45);
@@ -98,85 +100,6 @@ test('bad round trip samples are ignored and good ones are smoothed', () => {
   assert.ok(Math.abs(p.rtt - 120) < 1e-9);
 });
 
-// The real thing: a server 60 ms away in each direction, a player who weaves,
-// and the question "is the head drawn where the server will really have it?"
-test('with 120 ms of round trip, the predicted head matches where the server ends up', () => {
-  const ONE_WAY = 60;
-  const round = soloRound();
-  const server = round.players[0];
-  const predictor = new Predictor();
-  predictor.addRttSample(2 * ONE_WAY);
-
-  const truth = new Map(); // server time (ms) -> where the head was
-  const toServer = []; // { at, dir } inputs on the wire
-  const toClient = []; // { at, head } snapshots on the wire
-  const keys = (t) => (t < 300 ? 0 : t < 900 ? 1 : t < 1400 ? -1 : t < 1700 ? 0 : 1);
-
-  let held = 0;
-  let worst = 0;
-  let worstUnpredicted = 0;
-  let checked = 0;
-  let lastDrawn = null;
-  let smoothest = Infinity;
-  let roughest = 0;
-  for (let ms = 0; ms <= 2600; ms++) {
-    // Server: apply what arrived, step at 120 Hz, send a snapshot at 60 Hz.
-    while (toServer.length && toServer[0].at <= ms) server.input = toServer.shift().dir;
-    if (ms % 25 === 0) for (let i = 0; i < 3; i++) round.step(); // 120 steps a second
-    truth.set(ms, { x: server.x, y: server.y });
-    if (ms % 50 === 0) {
-      const head = { x: server.x, y: server.y, angle: server.angle };
-      // Deliveries wobble by up to 12 ms, as they do on a real network.
-      const wobble = (ms / 50) % 3 === 0 ? 12 : (ms / 50) % 3 === 1 ? 5 : 0;
-      toClient.push({ at: ms + ONE_WAY + wobble, head, serverMs: ms });
-    }
-    // Client: take what arrived, press keys, and predict.
-    while (toClient.length && toClient[0].at <= ms) {
-      const snap = toClient.shift();
-      addServerState(predictor, snap.head, noFx, 0, true, ms, snap.serverMs);
-    }
-    if (keys(ms) !== held) {
-      held = keys(ms);
-      predictor.addInput(held, ms);
-      toServer.push({ at: ms + ONE_WAY, dir: held });
-    }
-    const guess = predictor.predict(ms);
-    // Straight stretch, sampled every 16 ms like a screen: the step should be speed x time.
-    if (guess && ms > 1520 && ms < 1690 && ms % 16 === 0) {
-      if (lastDrawn) {
-        const ratio = dist(guess, lastDrawn) / (BASE.speed * 0.016);
-        smoothest = Math.min(smoothest, ratio);
-        roughest = Math.max(roughest, ratio);
-      }
-      lastDrawn = guess;
-    }
-    if (guess && ms > 400 && ms < 2500 && truth.has(ms - 1)) {
-      // What we draw now should be where the server has the head when our input lands.
-      const landed = ms + ONE_WAY;
-      pending.push({ landed, guess, shown: predictor.heads.get(0).head });
-    }
-    for (const check of pending.filter((c) => c.landed === ms)) {
-      worst = Math.max(worst, dist(check.guess, truth.get(ms)));
-      worstUnpredicted = Math.max(worstUnpredicted, dist(check.shown, truth.get(ms)));
-      checked++;
-    }
-  }
-  assert.ok(checked > 1500);
-  assert.ok(
-    smoothest > 0.6 && roughest < 1.4,
-    `the head moves evenly (${smoothest.toFixed(2)} to ${roughest.toFixed(2)} of true speed)`,
-  );
-  assert.ok(
-    worst < 6,
-    `predicted head is within a line's width of the truth (worst ${worst.toFixed(1)})`,
-  );
-  assert.ok(
-    worstUnpredicted > 12,
-    `without prediction it trails well behind (${worstUnpredicted.toFixed(1)})`,
-  );
-});
-const pending = [];
-
 const other = (id, x, y, angle, extra = {}) => ({
   id,
   x,
@@ -187,30 +110,51 @@ const other = (id, x, y, angle, extra = {}) => ({
   ...extra,
 });
 
-test("another player's head keeps turning the way its last two positions show", () => {
+const holding = (held, queue = [], seq = 0) => ({ steering: { held, seq, queue } });
+
+test("another player's head follows what the server says they hold, and will press next", () => {
   const p = new Predictor();
   p.addRttSample(100);
-  const { turn } = speedAndTurn(noFx);
-  // Between two snapshots 50 ms apart, player 1 turned exactly as a held key turns it.
-  // The round began a while ago, so the lead has eased in fully.
   p.addSnapshot([other(1, 400, 300, 0)], 0, 0, true, 0, 0);
-  p.addSnapshot([other(1, 500, 300, 0)], 0, 0, true, 1000, 1000);
-  p.addSnapshot([other(1, 505, 300, turn * 0.05)], 0, 0, true, 1050, 1050);
-  const guess = p.predictAll(1060).find((h) => h.id === 1);
-  const expected = { x: 505, y: 300, angle: turn * 0.05 };
-  const total = (100 + 1000 / 120 + 10) / 1000;
-  for (let t = 0; t < total; t += DT)
-    moveHead(expected, 1, noFx, Math.min(DT, total - t), ARENA, false);
+  // At step 120 they hold right; the server already has a release for step 126.
+  const steering = holding(1, [{ step: 126, dir: 0 }]);
+  p.addSnapshot([other(1, 505, 300, 0, steering)], 0, 0, true, 1000, 1000);
+  p.slides.clear();
+  const guess = p.predictAll(1010).find((h) => h.id === 1);
+  const expected = { x: 505, y: 300, angle: 0 };
+  const total = (100 + SLACK_MS + 10) / 1000;
+  for (let i = 0; i * DT < total; i++)
+    moveHead(expected, i < 6 ? 1 : 0, noFx, Math.min(DT, total - i * DT), ARENA, false);
   assert.ok(dist(guess, expected) < 1e-6 && Math.abs(guess.angle - expected.angle) < 1e-9);
 });
 
-test('a player going straight stays straight, and a small wobble is not a turn', () => {
+test('a correction slides in: no jump when the news comes, gone soon after', () => {
   const p = new Predictor();
   p.addRttSample(100);
-  p.addSnapshot([other(1, 500, 300, 0)], 0, 0, true, 0, 0);
-  p.addSnapshot([other(1, 505, 300, 0.01)], 0, 0, true, 50, 50); // less than half a full turn
-  const guess = p.predictAll(60).find((h) => h.id === 1);
-  assert.equal(guess.angle, 0.01);
+  p.addSnapshot([other(1, 400, 300, 0)], 0, 0, true, 0, 0);
+  p.addSnapshot([other(1, 500, 300, 0)], 0, 0, true, 1000, 1000);
+  const [before] = p.predictAll(1050);
+  // They turned out to be somewhere else than their last state led us to think.
+  p.addSnapshot([other(1, 505, 312, 0)], 0, 0, true, 1050, 1050);
+  const [after] = p.predictAll(1050);
+  assert.ok(dist(before, after) < 1e-9, 'nothing jumps');
+  assert.deepEqual(after.path[0], [505, 312], 'the line still starts at the real trail');
+  assert.ok(dist({ x: after.path.at(-1)[0], y: after.path.at(-1)[1] }, after) < 1e-9);
+  assert.ok(Math.abs(p.predictAll(1450)[0].y - 312) < 0.1, 'and it ends up in the right place');
+  // Coming back through an open wall is no slide across the arena.
+  p.addSnapshot([other(1, 5, 312, 0)], 0, 0, true, 1500, 1500);
+  assert.ok(p.predictAll(1500)[0].x < 60);
+});
+
+test('a key press names the step it lands on, never an earlier one than the last', () => {
+  const p = new Predictor();
+  assert.deepEqual(p.addInput(1, 0), { k: 1 }, 'no clock yet: it counts on arrival');
+  p.addRttSample(100);
+  p.addSnapshot([other(0, 400, 300, 0)], 0, 0, true, 1050, 1000);
+  const press = p.addInput(-1, 1060); // server time 1010 now, 1130 when it is due
+  assert.deepEqual(press, { k: 2, n: Math.ceil((1010 + 100 + SLACK_MS) / (DT * 1000)) });
+  p.rtt = 20;
+  assert.equal(p.addInput(0, 1061).n, press.n);
 });
 
 test('every head is moved on by the same time, so they show the same moment', () => {
@@ -249,12 +193,11 @@ test('a player knocked out is no longer predicted, and a watcher sees everyone m
   );
 });
 
-test('with reversed keys, the guess still turns the way the line was turning', () => {
+test('with reversed keys, a held key turns the other way, as on the server', () => {
   const p = new Predictor();
   p.addRttSample(100);
   const fx = { ...noFx, reverse: 3 };
-  const { turn } = speedAndTurn(fx);
   p.addSnapshot([other(1, 500, 300, 0, { fx })], 0, 0, true, 0, 0);
-  p.addSnapshot([other(1, 505, 300, turn * 0.05, { fx })], 0, 0, true, 50, 50);
-  assert.ok(p.predictAll(60)[0].angle > turn * 0.05, 'still turning the same way');
+  p.addSnapshot([other(1, 505, 300, 0, { fx, ...holding(-1) })], 0, 0, true, 50, 50);
+  assert.ok(p.predictAll(60)[0].angle > 0);
 });

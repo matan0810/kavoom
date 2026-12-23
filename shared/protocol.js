@@ -17,6 +17,8 @@
 //                                          ['k', player, x, y, index in POWERUPS]  pickup
 //                                          ['c']  all trails cleared
 //     pts  points earned so far this round, per player
+//     i    how each player steers: [held, number of their last key press the server has,
+//          then a step and a direction for each press waiting for its step]
 //     n    simulation steps so far this round: the server's clock (120 steps a second)
 
 import {
@@ -27,6 +29,9 @@ import {
   POWERUPS,
   TARGET_LIMITS,
 } from './config.js';
+
+// Key presses of one player that may wait on the server for their step.
+export const MAX_WAITING_INPUTS = 20;
 
 const NO_EFFECTS = Object.freeze(Object.fromEntries(FX_KEYS.map((k) => [k, 0])));
 
@@ -55,7 +60,8 @@ function encodePlayer(p) {
 }
 
 // round: the Round being played. segments and events: what happened since the last snapshot.
-export function encodeSnapshot(round, { countingDown, countdown, segments, events }) {
+// steering: per player { held, seq, queue: [{ step, dir }] }.
+export function encodeSnapshot(round, { countingDown, countdown, segments, events, steering }) {
   return {
     t: 's',
     ph: countingDown ? 'c' : 'p',
@@ -71,6 +77,7 @@ export function encodeSnapshot(round, { countingDown, countdown, segments, event
     g: segments,
     e: events,
     pts: round.points,
+    i: steering.map((s) => [s.held, s.seq, ...s.queue.flatMap((q) => [q.step, q.dir])]),
     n: round.stepN,
   };
 }
@@ -80,6 +87,12 @@ export function encodeSnapshot(round, { countingDown, countdown, segments, event
 function decodePlayer([x, y, angle, alive, r, effects], id) {
   const fx = effects ? Object.fromEntries(FX_KEYS.map((k, i) => [k, effects[i]])) : NO_EFFECTS;
   return { id, x, y, angle, alive: !!alive, r, fx };
+}
+
+function decodeSteering([held, seq, ...rest]) {
+  const queue = [];
+  for (let i = 0; i < rest.length; i += 2) queue.push({ step: rest[i], dir: rest[i + 1] });
+  return { held, seq, queue };
 }
 
 function decodeEvent([kind, id, x, y, powerup]) {
@@ -98,7 +111,11 @@ export function decodeSnapshot(m) {
   return {
     countingDown: m.ph === 'c',
     countdown: m.cd,
-    players: m.p.map(decodePlayer),
+    // A server from before `i` sends none: then nobody is known to be steering.
+    players: m.p.map((p, id) => ({
+      ...decodePlayer(p, id),
+      steering: decodeSteering(m.i?.[id] ?? [0, 0]),
+    })),
     items: m.it.map(([powerup, x, y, life]) => ({ def: POWERUPS[powerup], x, y, life })),
     wrap: m.wr,
     segments: m.g.map(decodeSegment),
@@ -175,6 +192,13 @@ const event = (e) =>
       isInt(e[4], 0, POWERUPS.length - 1)) ||
     (e[0] === 'c' && e.length === 1));
 
+const direction = (v) => oneOf(v, [-1, 0, 1]);
+const steering = (a) =>
+  listOf(a, (v) => isInt(v, -1), 2 + 2 * MAX_WAITING_INPUTS) &&
+  a.length % 2 === 0 &&
+  a.length >= 2 &&
+  a.every((v, i) => (i === 0 || (i > 1 && i % 2 === 1) ? direction(v) : isInt(v, 0)));
+
 const CHECKS = {
   joined: (m) => code(m.code) && isInt(m.you, 1) && isStr(m.token, 64) && m.token.length > 0,
   room: (m) =>
@@ -213,6 +237,7 @@ const CHECKS = {
     listOf(m.g, segment) &&
     listOf(m.e, event) &&
     listOf(m.pts, isNum, MAX_PLAYERS) &&
+    (m.i === undefined || listOf(m.i, steering, MAX_PLAYERS)) &&
     (m.n === undefined || isInt(m.n, 0)),
   roundEnd: (m) =>
     isInt(m.winner, -1, MAX_PLAYERS - 1) &&

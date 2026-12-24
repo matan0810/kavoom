@@ -36,6 +36,9 @@
   background: linear-gradient(to top, rgba(10, 13, 28, 0.92), rgba(10, 13, 28, 0) 75%);
   pointer-events: none;
 }
+.hero p {
+  text-wrap: balance;
+}
 .hero h1 {
   font-size: clamp(2.6rem, 9vw, 5rem);
   line-height: 1;

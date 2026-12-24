@@ -82,6 +82,29 @@ async function main() {
   problems.length = 0; // that refusal is reported as a violation, on purpose
   step('phone menu: fits the width, big buttons');
 
+  // Some phones, showing a site over the whole screen, report a height (dvh) taller than what
+  // is seen. Start has to stay fully in view, and the page itself must not slide.
+  const tall = await open(
+    { viewport: { width: 360, height: 780 }, hasTouch: true, serviceWorkers: 'block' },
+    'phone-tall',
+  );
+  await tall.route('**/*.css', async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replace(/(\d+)dvh/g, (_, n) => `${n * 1.08}vh`);
+    await route.fulfill({ response, body: css });
+  });
+  await tall.goto(url);
+  await shown(tall, '.start-bar .btn');
+  const fit = await tall.evaluate(() => ({
+    start: document.querySelector('.start-bar').getBoundingClientRect().bottom,
+    page: document.documentElement.scrollHeight,
+    seen: innerHeight,
+  }));
+  assert.ok(fit.start <= fit.seen, `Start ends at ${fit.start} of ${fit.seen}`);
+  assert.ok(fit.page <= fit.seen, `the page is ${fit.page} tall, ${fit.seen} is seen`);
+  await tall.context().close();
+  step('phone menu: Start is in view even when the phone misreports its height');
+
   await phone.click('.start-bar .btn');
   await phone.waitForFunction(() => window.__kavoom.game.ui.state === 'playing');
   const box = await phone.evaluate(() => {

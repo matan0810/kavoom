@@ -45,8 +45,9 @@ body {
 }
 .screen {
   box-sizing: border-box;
-  height: 100%;
-  height: 100dvh;
+  /* Pinned to what is seen: 100dvh can come out taller than a phone's screen. */
+  position: fixed;
+  inset: 0;
   overflow-y: auto;
   padding-top: max(var(--gutter), env(safe-area-inset-top, 0px));
   padding-bottom: max(var(--gutter), env(safe-area-inset-bottom, 0px));

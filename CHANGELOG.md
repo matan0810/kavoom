@@ -7,6 +7,8 @@ breaking changes are major.
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-24
+
 ### Added
 - A link to the game now shows a card in chats: the name, lines from a real match and a short slogan.
 

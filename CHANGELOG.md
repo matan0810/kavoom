@@ -7,6 +7,8 @@ breaking changes are major.
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-24
+
 ### Fixed
 - On some phones the Start button was cut off at the bottom of the menu.
 - The line under the title no longer leaves a single word on its own row on narrow phones.

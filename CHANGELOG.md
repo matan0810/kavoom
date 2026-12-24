@@ -7,6 +7,8 @@ breaking changes are major.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
 ### Changed
 - The game has a new home, https://kavoom.mey-apps.workers.dev, on Cloudflare. The old address sends you there, also from a saved copy on a phone and from an invite link. Names, colours, keys and your record are kept per address, so they start fresh.
 - Online, every room runs on its own and opens near whoever creates it, so rooms no longer slow each other down.

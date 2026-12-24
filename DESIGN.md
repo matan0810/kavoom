@@ -368,7 +368,11 @@ Nobody can cheat from the browser, and everyone sees the same game.
 - Load, measured (December 2026, on the development machine, in Cloudflare's runtime): a
   five-person match costs about 4 to 5 ms of CPU per 100 ms, everything included, and ticks
   keep a steady 16 to 19 ms. Snapshots at 30 a second made other heads jump, so they stay
-  near 60. The free plan's daily allowance is about 28 hours of open rooms. While anyone
+  near 60. The free plan has two daily allowances, and the first to run out stops online play
+  until midnight UTC: 13,000 GB-s, about 28 hours of open rooms, and 100,000 requests, where
+  20 messages from a browser count as one. A player sends about 6 messages a second, so
+  requests run out first with four or more people in a room: about 18 hours with five. Both
+  are shared by every Worker in the Cloudflare account. While anyone
   plays, each room logs once a minute: players, ticks that ran more than 50 ms late, and how
   the connections did: round trips, long waits for a snapshot, late key presses.
 - Trails, power-ups and knockouts are drawn exactly as the server sends them; the server

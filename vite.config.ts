@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { headersFile } from './shared/headers.ts';
+import { brandTags } from './scripts/brandCard.ts';
 
 // The version and the site's address live in package.json only; the menu shows the version.
 const { version, homepage } = JSON.parse(
@@ -22,8 +23,14 @@ const securityHeaders: Plugin = {
   },
 };
 
+// The title, the description and the tags a chat reads for its link card.
+const brandInPage: Plugin = {
+  name: 'brand-in-page',
+  transformIndexHtml: (html) => html.replace('<!-- brand -->', brandTags(homepage)),
+};
+
 export default defineConfig({
-  plugins: [react(), securityHeaders],
+  plugins: [react(), securityHeaders, brandInPage],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: {
     outDir: 'dist',

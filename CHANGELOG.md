@@ -7,6 +7,9 @@ breaking changes are major.
 
 ## [Unreleased]
 
+### Added
+- A link to the game now shows a card in chats: the name, lines from a real match and a short slogan.
+
 ## [1.9.2] - 2026-12-24
 
 ### Fixed

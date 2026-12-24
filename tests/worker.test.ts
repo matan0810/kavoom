@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import WebSocket from 'ws';
 import type { ServerMessage } from '../shared/protocol.ts';
 import { Inbox, get as ask, type MessageOf } from './helpers.ts';
+import { cardFile } from '../scripts/brandCard.ts';
 import { startWorker } from './worker.ts';
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -100,6 +101,12 @@ test('serves the game with security headers and nothing inline', async () => {
   const fonts = [...css.body.matchAll(/url\((\/assets\/[^)]+\.woff2)\)/g)].map((m) => m[1]);
   assert.ok(fonts.length >= 4, 'the fonts come from the site itself');
   assert.equal((await get(fonts[0])).headers['content-type'], 'font/woff2');
+});
+
+test('the link card is served to a chat that asks for it', async () => {
+  const res = await get(`/${cardFile}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['content-type'], 'image/jpeg');
 });
 
 test('the page and the service worker are checked for a newer version on every visit', async () => {

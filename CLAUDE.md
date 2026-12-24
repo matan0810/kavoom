@@ -248,12 +248,14 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
 - **Commands:** `npm run dev` (Vite with instant reload; run `npm run worker:dev` beside it for
   online rooms), `npm run build`, `npm run worker:dev` (the built site and the rooms in
   Cloudflare's runtime on http://localhost:8080), `npm run check`, `npm run format`, `npm run build && npm run e2e`,
-  `npm run bump -- patch|minor|major`.
+  `npm run brand` (redraws the link card), `npm run bump -- patch|minor|major`.
 - **Layout:**
 
   ```
   index.html, vite.config.ts   Vite entry page and build settings (the version comes from package.json)
-  public/                      copied as they are: favicon.svg, icons/, manifest.webmanifest, sw.js
+  brand.json                   the name, slogan and description a chat shows for a link
+  public/                      copied as they are: favicon.svg, icons/, manifest.webmanifest, sw.js,
+                               link-card-*.jpg (drawn by `npm run brand`)
   shared/config.ts             constants: arena, physics, palette, power-ups
   shared/protocol.ts           the online wire format: server encodes, browser decodes and checks
   shared/limits.ts             the online server's limits
@@ -274,6 +276,7 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
   worker/src/lobby.ts          Durable Object for quick game, over publicRooms.ts
   render/redirect.js           what the old address on Render runs
   scripts/                     changelog.ts (tested helpers), bump.ts, release-plan.ts,
+                               brandCard.ts (the link card and its tags), brand.ts,
                                release-history.json (past releases and their commits)
   tests/                       node --test, with helpers.ts; tests/e2e/ the browser test
   .github/                     checks.yml, ci.yml, deploy.yml, dependabot.yml

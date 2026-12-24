@@ -17,6 +17,7 @@ npm run worker:dev # http://localhost:8080
 npm run check      # types, lint, format and every unit test (builds the site first)
 npm run format     # Prettier rewrites the files
 npm run e2e        # browser smoke test; needs a prior build
+npm run brand      # redraws the link card after a change to brand.json or its design
 ```
 
 The browser side is a React app built with Vite. A Cloudflare Worker serves the built files
@@ -51,8 +52,8 @@ needs two repository secrets (Settings, Secrets and variables, Actions):
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare account API token made from the "Edit Cloudflare Workers" card, named `kavoom` |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id |
 
-The free plan allows about 28 hours of open rooms a day, all rooms together; past that, online
-play stops until midnight UTC while one-device play goes on.
+The free plan has daily allowances (`DESIGN.md`, section 10). Past them, online play stops until
+midnight UTC while one-device play goes on.
 
 **The old address**, https://kavoom.onrender.com, is a free Render service (`render.yaml`)
 that only sends visitors on. When nobody uses it any more, delete the service on Render, and

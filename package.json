@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "test": "vite build --logLevel warn && node --test tests/*.test.ts",
     "e2e": "node tests/e2e/smoke.cjs",
+    "brand": "node scripts/brand.ts",
     "bump": "node scripts/bump.ts"
   },
   "dependencies": {

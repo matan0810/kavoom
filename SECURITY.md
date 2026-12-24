@@ -18,9 +18,9 @@ means the default):
 
 | Key                  | What                                                        | Checked in               |
 | -------------------- | ----------------------------------------------------------- | ------------------------ |
-| `kavoom.settings.v1` | Language, players, keys, colours, match and sound settings  | `src/state/settings.js`  |
-| `kavoom.stats.v1`    | Matches, wins and streaks on this device                    | `src/state/stats.js`     |
-| `kavoom.session.v1`  | The online room and seat token to return to, for 10 minutes | `src/state/session.js`   |
+| `kavoom.settings.v1` | Language, players, keys, colours, match and sound settings  | `src/state/settings.ts`  |
+| `kavoom.stats.v1`    | Matches, wins and streaks on this device                    | `src/state/stats.ts`     |
+| `kavoom.session.v1`  | The online room and seat token to return to, for 10 minutes | `src/state/session.ts`   |
 
 The service worker (`public/sw.js`) keeps a copy of the game's own files in the cache
 `kavoom-v1`, and nothing else; it saves a page only if it really is the game.
@@ -29,7 +29,7 @@ The service worker (`public/sw.js`) keeps a copy of the game's own files in the 
 
 The game talks to no host but its own: pages, scripts, styles and fonts come from the site,
 and online play is a WebSocket to the same address. The fonts are bundled (`@fontsource`),
-not loaded from Google. The Content Security Policy (`shared/headers.js`) enforces it, and the
+not loaded from Google. The Content Security Policy (`shared/headers.ts`) enforces it, and the
 browser test fails if any request leaves the site. A new host needs a reason, a change to the
 policy and a line here.
 

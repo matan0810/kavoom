@@ -76,8 +76,7 @@ If `main` has commits that `dev` lacks, stop and tell the owner.
 3. **Build** on `dev` (or a working branch based on it), in small commits that each leave
    the checks green.
 4. **Test.** All of these, every time:
-   - `npm run check` passes (lint, format, unit tests; types once the code is TypeScript,
-     see section 13).
+   - `npm run check` passes (types, lint, format, unit tests).
    - New logic gets a unit test next to it. Logic that reads real data is tested against
      the real data, not only against a sample.
    - A bug fix starts with a test that fails without the fix.
@@ -113,7 +112,7 @@ Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to 
 
 ## 5. Code
 
-- TypeScript in strict mode (this project is still JavaScript; see section 13). No `any`, no
+- TypeScript in strict mode. No `any`, no
   non-null assertions, no casts of outside data: everything from outside (files, storage,
   addresses, the network, the user) is parsed and checked, and a bad value falls back to a
   safe default.
@@ -232,8 +231,10 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
 
 ## 13. This project
 
-- **Stack:** React 19 and Vite, in **JavaScript**; the Worker (`worker/src/`) is TypeScript,
-  except `room.js`. Moving the rest is issue #4, the next step the owner chose. ESLint and
+- **Stack:** React 19, Vite and TypeScript, which Node runs as it is (tests, scripts), so only
+  syntax that can be stripped is allowed. Three type checks: `tsconfig.json` (browser, shared
+  code, scripts), `worker/tsconfig.json` and `tests/tsconfig.json`. Still JavaScript, because it is served or
+  run without a build: `public/sw.js`, `render/redirect.js`, the browser test. ESLint and
   Prettier, `node:test` for unit tests, Playwright (Chromium) for the browser test. Node 22
   (`.nvmrc`). Runtime dependencies: react, react-dom and the two `@fontsource` fonts.
 - **Hosting:** one Cloudflare Worker on the free plan (`worker/wrangler.jsonc`), by the
@@ -251,30 +252,30 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
 - **Layout:**
 
   ```
-  index.html, vite.config.js   Vite entry page and build settings (the version comes from package.json)
+  index.html, vite.config.ts   Vite entry page and build settings (the version comes from package.json)
   public/                      copied as they are: favicon.svg, icons/, manifest.webmanifest, sw.js
-  shared/config.js             constants: arena, physics, palette, power-ups
-  shared/protocol.js           the online wire format: server encodes, browser decodes and checks
-  shared/limits.js             the online server's limits
-  shared/headers.js            security headers, for the site's files and the Worker
+  shared/config.ts             constants: arena, physics, palette, power-ups
+  shared/protocol.ts           the online wire format: server encodes, browser decodes and checks
+  shared/limits.ts             the online server's limits
+  shared/headers.ts            security headers, for the site's files and the Worker
   shared/sim/                  pure simulation (no DOM, no timers): round, grid, bot, match, motion
-  src/main.jsx, src/App.jsx    React entry and top component
-  src/engine/                  no React: game.js (match state machine), renderer.js, input.js,
-                               audio.js, net.js, backButton.js, prediction.js, haptics.js
+  src/main.tsx, src/App.tsx    React entry and top component
+  src/engine/                  no React: game.ts (match state machine), renderer.ts, input.ts,
+                               audio.ts, net.ts, backButton.ts, prediction.ts, haptics.ts
   src/state/, src/hooks/       saved settings, record and seat, and hooks to the engine
-  src/i18n/strings.js          Hebrew and English strings
+  src/i18n/strings.ts          Hebrew and English strings
   src/components/              ui/ (shared controls), menu/, game/, SettingsDialog, RulesDialog
   src/styles/                  base.css, menu.css, game.css (tokens on :root, logical properties)
   worker/wrangler.jsonc        the Worker's settings: files, rooms, rate limit
   worker/src/index.ts          /ws, /version, /healthz; sends a connection to its room
   worker/src/gameRoom.ts       Durable Object of one room: WebSockets and timer, handed to
   worker/src/roomHost.ts       its connections, clock and limits (no Workers API, unit tested)
-  worker/src/room.js           the room itself: lobby, match, broadcast (unit tested)
+  worker/src/room.ts           the room itself: lobby, match, broadcast (unit tested)
   worker/src/lobby.ts          Durable Object for quick game, over publicRooms.ts
   render/redirect.js           what the old address on Render runs
-  scripts/                     changelog.mjs (tested helpers), bump.mjs, release-plan.mjs,
+  scripts/                     changelog.ts (tested helpers), bump.ts, release-plan.ts,
                                release-history.json (past releases and their commits)
-  tests/                       node --test; tests/e2e/ the browser test
+  tests/                       node --test, with helpers.ts; tests/e2e/ the browser test
   .github/                     checks.yml, ci.yml, deploy.yml, dependabot.yml
   ```
 
@@ -285,7 +286,7 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
   - Online, the server is the only referee; the browser sends input and draws what it is
     told, predicting heads only for display (`DESIGN.md`, section 10).
   - Cloudflare serves whatever the build puts in `dist/`, so nothing private may go into
-    `public/`. Any change to `shared/limits.js` or `shared/headers.js` gets a `Security` line
+    `public/`. Any change to `shared/limits.ts` or `shared/headers.ts` gets a `Security` line
     in the CHANGELOG and an update to `SECURITY.md`.
   - Durable Objects keep rooms in memory and store nothing. Files that import
     `cloudflare:workers` stay thin; logic goes in modules Node can test.

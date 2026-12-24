@@ -23,7 +23,7 @@ const text = (p, sel) => p.textContent(sel);
 const historyDepth = (p) => p.evaluate(() => (history.state && history.state.kavoomDepth) || 0);
 
 async function main() {
-  const { startWorker } = await import('../worker.mjs');
+  const { startWorker } = await import('../worker.ts');
   const app = await startWorker();
   const url = `${app.origin}/`;
   const browser = await chromium.launch();

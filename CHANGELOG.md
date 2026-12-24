@@ -7,6 +7,9 @@ breaking changes are major.
 
 ## [Unreleased]
 
+### Changed
+- The game's code is now TypeScript, so many mistakes are caught before a version goes out. Nothing changes in the game itself.
+
 ## [1.9.0] - 2026-12-24
 
 ### Changed

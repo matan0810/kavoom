@@ -1,7 +1,7 @@
 /* Game: the scoreboard rail beside the arena on a wide screen. With the
    "compact" class (small screens and touch devices) the rail becomes one strip
    above the arena, and steering buttons sit below or beside the arena.
-   The arena canvas is sized by Arena.jsx to fill whatever room is left. */
+   The arena canvas is sized by Arena.tsx to fill whatever room is left. */
 .game {
   display: grid;
   gap: 20px;

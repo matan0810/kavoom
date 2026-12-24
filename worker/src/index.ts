@@ -7,7 +7,7 @@
 // the address.
 
 import { homepage, version } from '../../package.json';
-import { securityHeaders } from '../../shared/headers.js';
+import { securityHeaders } from '../../shared/headers.ts';
 import { addressKey } from './address.ts';
 import { isRoomCode, newRoomCode } from './codes.ts';
 import { lobby, type Env } from './env.ts';

@@ -18,44 +18,44 @@ alive takes the round.
 
 ## 2. Code layout
 
-The browser side is a React app, built by Vite into `dist/`. The Node server serves
-`dist/` and runs the online rooms. The simulation is shared by both.
+The browser side is a React app, built by Vite into `dist/`. Cloudflare serves
+`dist/`, and a Worker runs the online rooms. The simulation is shared by both.
 
 ```
-index.html               Vite entry page (loads src/main.jsx)
+index.html               Vite entry page (loads src/main.tsx)
 public/                  files copied as they are: favicon.svg, icons/, manifest.webmanifest,
                          sw.js (service worker: offline copy of the game)
-shared/config.js         constants: arena, physics, palette, keys, power-ups (the version is in package.json)
-shared/protocol.js       the online wire format (server encodes, browser decodes)
-shared/sim/grid.js       occupancy grid for collisions
-shared/sim/round.js      one round: movement, collisions, gaps, power-ups, round points
-shared/sim/bot.js        computer player decisions
-shared/sim/match.js      cumulative score, target and win condition
-shared/sim/motion.js     how a head moves; shared by the round and the prediction
-src/main.jsx             mounts the app
-src/App.jsx              picks the screen (menu or game), owns the online room
-src/engine/              plain JavaScript, no React:
-  game.js                  match state machine for local and online play
-  prediction.js            online: heads drawn ahead of the server, timed input
-  haptics.js               vibration on knockout
-  renderer.js              canvas drawing, particles and effects
-  input.js, audio.js       keyboard and touch state, WebAudio sound effects
-  net.js                   WebSocket client with automatic rejoin
-  backButton.js            browser Back button handling
-  index.js                 the single game, input and sound objects
+shared/config.ts         constants: arena, physics, palette, keys, power-ups (the version is in package.json)
+shared/protocol.ts       the online wire format (server encodes, browser decodes)
+shared/sim/grid.ts       occupancy grid for collisions
+shared/sim/round.ts      one round: movement, collisions, gaps, power-ups, round points
+shared/sim/bot.ts        computer player decisions
+shared/sim/match.ts      cumulative score, target and win condition
+shared/sim/motion.ts     how a head moves; shared by the round and the prediction
+src/main.tsx             mounts the app
+src/App.tsx              picks the screen (menu or game), owns the online room
+src/engine/              no React:
+  game.ts                  match state machine for local and online play
+  prediction.ts            online: heads drawn ahead of the server, timed input
+  haptics.ts               vibration on knockout
+  renderer.ts              canvas drawing, particles and effects
+  input.ts, audio.ts       keyboard and touch state, WebAudio sound effects
+  net.ts                   WebSocket client with automatic rejoin
+  backButton.ts            browser Back button handling
+  index.ts                 the single game, input and sound objects
 src/state/               saved settings, the player's record, and the settings context
 src/hooks/               useGameUi, useOnlineRoom, useBackLayer, useAnimationFrame, useMediaQuery,
                          useWakeLock
-src/i18n/strings.js      Hebrew and English strings
+src/i18n/strings.ts      Hebrew and English strings
 src/components/ui/       Segmented, Swatches, SettingRow, Dialog
 src/components/menu/     MenuScreen, Hero, TopBar, LocalPane, PlayerSlot, MatchSettings,
                          OnlinePane, JoinForm, RoomLobby
 src/components/game/     GameScreen, GameHud, Scoreboard, Arena, TouchPads, GameDialogs
-src/components/SettingsDialog.jsx
+src/components/SettingsDialog.tsx
 src/styles/              base.css, menu.css, game.css (tokens on :root, logical properties)
 worker/src/               Cloudflare Worker: one Durable Object per online room
-worker/src/room.js        one online room (no sockets, unit tested)
-scripts/                 release helpers: changelog.mjs (tested), bump.mjs, release-plan.mjs
+worker/src/room.ts        one online room (no sockets, unit tested)
+scripts/                 release helpers: changelog.ts (tested), bump.ts, release-plan.ts
 tests/                   node --test: simulation, rooms, server
 ```
 
@@ -64,7 +64,7 @@ Two rules hold the structure together:
 - `shared/sim/` is pure. No DOM, canvas or clock. It takes a seeded random generator
   and reports outward through hooks (`segment`, `death`, `pickup`, `clear`). The same
   code runs the local game, the menu demo and the online server, and it is tested in Node.
-- The match does not live in React. `src/engine/game.js` runs it at 120 steps a second
+- The match does not live in React. `src/engine/game.ts` runs it at 120 steps a second
   and draws straight to the canvas. Whenever something a person can read changes (state,
   scores, countdown number, round banner) it publishes a small `ui` object, and the
   components re-render from that. Components call methods on the engine (`pause`,
@@ -78,8 +78,11 @@ screen becomes a small file that reads like the HTML it produces, it is the most
 taught and documented UI library, and it needs no server-side changes: the build output
 is static files. Vite is the standard React build tool and adds one command
 (`npm run build`). Heavier options were rejected: a framework such as Next.js would
-replace the hand-written WebSocket server for no gain, and TypeScript would add a second
-thing to learn at the same time.
+replace the hand-written WebSocket server for no gain.
+
+The code was JavaScript until 1.9.0 and is TypeScript since. What comes from outside (messages,
+storage, the address) is `unknown` until a check says what it is; after that the compiler
+follows it, down to which arguments each text in `strings.ts` needs.
 
 ## 3. Simulation
 
@@ -276,7 +279,7 @@ stylesheet uses are saved too, so they work offline as well. Online play is neve
 
 When the saved copy opens while a newer version is live, a small pill slides down over the
 top of the menu with a Reload button and a × that hides it until the next visit
-(`src/state/update.js`, `UpdateNotice`). The page asks `/version` when it opens and
+(`src/state/update.ts`, `UpdateNotice`). The page asks `/version` when it opens and
 whenever it comes back into view; only a newer version counts, so an old server still
 answering during a deploy says nothing, and a failed request (offline) is silent.
 The notice never interrupts a match: it is part of the menu.
@@ -347,7 +350,7 @@ Nobody can cheat from the browser, and everyone sees the same game.
   step; a player who then changes their mind makes the guess wrong for a moment. A correction
   slides into place over about 80 ms instead of showing as a jump (one of over 40 units, such
   as a line coming back through an open wall, is shown at once). The movement code is the
-  simulation's own (`shared/sim/motion.js`), and the stretch from the real trail to the head is
+  simulation's own (`shared/sim/motion.ts`), and the stretch from the real trail to the head is
   redrawn every frame until the real trail arrives.
 - Measured with the real room and prediction code over made-up lines, four players: at about
   60 to 100 ms of round trip no head jumps, and your own is within a tenth of a unit of the
@@ -378,36 +381,36 @@ Nobody can cheat from the browser, and everyone sees the same game.
   at any speed and width, gaps, ghost, scoring, power-up targets, reversed keys, pickups,
   match target and 2-point lead, determinism with a seed, bot survival.
 - Rooms: joining, colours, limits, host rights, input, a full match with bots, reconnects.
-- Room host (`tests/roomhost.test.js`): who may open or enter a room, junk, long and too many
+- Room host (`tests/roomhost.test.ts`): who may open or enter a room, junk, long and too many
   messages, silent and idle connections, a failing room, the health log.
-- Quick game (`tests/lobby.test.js`): the fullest lobby, strangers meeting, forgotten rooms.
-- Worker (`tests/worker.test.js`), in Cloudflare's runtime: security headers, the built page
+- Quick game (`tests/lobby.test.ts`): the fullest lobby, strangers meeting, forgotten rooms.
+- Worker (`tests/worker.test.ts`), in Cloudflare's runtime: security headers, the built page
   with no inline code, only the site's files served, WebSocket origin check, two people
   playing, the limit on tries.
-- Old address (`tests/redirect.test.js`): every path leads to the new site and nowhere else,
+- Old address (`tests/redirect.test.ts`): every path leads to the new site and nowhere else,
   and only once the new site is up.
-- Engine (`tests/engine.test.js`): the match state machine without a browser: countdown,
+- Engine (`tests/engine.test.ts`): the match state machine without a browser: countdown,
   pause, fast forward, the place you went out in, steering, whole matches between bots, rematch, and the online round, snapshot,
   knockout and match-end messages.
-- Back button (`tests/backbutton.test.js`): against a fake browser history: one entry per
+- Back button (`tests/backbutton.test.ts`): against a fake browser history: one entry per
   layer, Back closes the top layer, no double Back, sticky game layer, Forward undone.
-- Service worker (`tests/sw.test.js`): in a sandbox with a fake network and cache: what is
+- Service worker (`tests/sw.test.ts`): in a sandbox with a fake network and cache: what is
   saved, another page never replacing the game, releases, no network.
-- Prediction (`tests/prediction.test.js`): the head moves exactly as in the round, key presses
+- Prediction (`tests/prediction.test.ts`): the head moves exactly as in the round, key presses
   name their step, corrections slide, all heads move on by the same time.
-- Lag (`tests/lag.test.js`): the real room and predictors over a slow, uneven line: your own
+- Lag (`tests/lag.test.ts`): the real room and predictors over a slow, uneven line: your own
   line goes where you steered it, no jumps, and a long break brings a stand-in.
-- Protocol (`tests/protocol.test.js`): a snapshot survives encode, JSON and decode; every
+- Protocol (`tests/protocol.test.ts`): a snapshot survives encode, JSON and decode; every
   message a real match sends passes the browser's check, and broken ones are refused.
 - Layout and renderer: when the arena turns upright, that the turn is a pure rotation, and
   that names and power-ups stay readable on a phone.
 - Settings: bad saved values are replaced or clamped, language detection.
-- Texts (`tests/i18n.test.js`): every `t('key')` in the code and every power-up has a Hebrew
+- Texts (`tests/i18n.test.ts`): every `t('key')` in the code and every power-up has a Hebrew
   and an English text.
-- Repository (`tests/repo.test.js`): no install scripts and no pre/post hooks, every checkout
+- Repository (`tests/repo.test.ts`): no install scripts and no pre/post hooks, every checkout
   without a kept token, read-only workflows, the version the same in package.json and the
   lockfile.
-- Release (`tests/changelog.test.js`): version bumps, the CHANGELOG turned into a release,
+- Release (`tests/changelog.test.ts`): version bumps, the CHANGELOG turned into a release,
   empty or repeated releases refused, a release's tag, commit and date checked.
 
 `npm run e2e` is a browser smoke test (Playwright, Chromium): desktop and phone, Hebrew and

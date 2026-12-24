@@ -93,7 +93,7 @@ jobs:
           fi
           commit="$(git log HEAD --format=%H --grep="^Release v$version\$" -n 1)"
           if [ -z "$commit" ]; then echo "::error::No \"Release v$version\" commit on main"; exit 1; fi
-          node scripts/release-plan.mjs "$commit" "$RUNNER_TEMP/notes" > plan.tsv
+          node scripts/release-plan.ts "$commit" "$RUNNER_TEMP/notes" > plan.tsv
           while IFS=$'\t' read -r tag target title notes latest; do
             if gh release view "$tag" > /dev/null 2>&1; then continue; fi
             gh release create "$tag" --target "$target" --title "$title" \

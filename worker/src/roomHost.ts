@@ -1,10 +1,10 @@
 // Runs one online room: its connections, its clock and its limits. No Workers API here, so
-// it is tested with plain objects standing in for connections (tests/roomhost.test.js).
-// The rules of the room itself are in room.js.
+// it is tested with plain objects standing in for connections (tests/roomhost.test.ts).
+// The rules of the room itself are in room.ts.
 
-import { LIMITS } from '../../shared/limits.js';
+import { LIMITS } from '../../shared/limits.ts';
 import { REPORT_EVERY_MS } from './publicRooms.ts';
-import { Room, SEAT_GRACE } from './room.js';
+import { Room, SEAT_GRACE, type IncomingMessage } from './room.ts';
 
 const HEALTH_EVERY_MS = 60_000;
 const LATE_MS = 50; // a tick this late is one a player may notice
@@ -43,9 +43,7 @@ interface Options {
   report?: (code: string, open: boolean, members: number) => void;
 }
 
-type Message = Record<string, unknown> & { t: string };
-
-function parse(data: string): Message | null {
+function parse(data: string): IncomingMessage | null {
   try {
     const msg: unknown = JSON.parse(data);
     if (!msg || typeof msg !== 'object' || !('t' in msg) || typeof msg.t !== 'string') return null;
@@ -140,7 +138,7 @@ export class RoomHost {
   }
 
   // The first message: open the room, or take a seat in it.
-  private enter(client: Client, msg: Message): void {
+  private enter(client: Client, msg: IncomingMessage): void {
     if (!['create', 'quick', 'join', 'rejoin'].includes(msg.t)) return;
     if (!this.room && (msg.t === 'create' || msg.t === 'quick')) this.open(msg.t === 'quick');
     const { room } = this;

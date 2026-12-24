@@ -11,10 +11,10 @@ import prettier from 'eslint-config-prettier';
 export default [
   { ignores: ['dist/', 'node_modules/', 'worker/.wrangler/'] },
   js.configs.recommended,
+  ...tseslint.configs.strict.map((config) => ({ ...config, files: ['**/*.{ts,tsx}'] })),
   {
     languageOptions: { ecmaVersion: 2024, sourceType: 'module' },
     rules: {
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'prefer-const': 'error',
@@ -22,12 +22,15 @@ export default [
     },
   },
   {
+    files: ['**/*.{ts,tsx}'],
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
+  },
+  {
     // The browser side: React components and the engine they drive.
-    files: ['src/**/*.{js,jsx}'],
+    files: ['src/**/*.{ts,tsx}'],
     ...react.configs.flat.recommended,
     languageOptions: {
       ...react.configs.flat.recommended.languageOptions,
-      globals: { ...globals.browser, __APP_VERSION__: 'readonly' }, // set by vite.config.js
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     settings: { react: { version: 'detect' } },
@@ -37,24 +40,20 @@ export default [
       ...react.configs.flat['jsx-runtime'].rules,
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
-      'react/prop-types': 'off', // no TypeScript or PropTypes in this project
+      'react/prop-types': 'off', // the props are typed
     },
   },
-  { files: ['public/sw.js'], languageOptions: { globals: globals.serviceworker } },
   {
     // Shared by browser and server: must not reach for either one's globals.
-    files: ['shared/**/*.js'],
+    files: ['shared/**/*.ts'],
     languageOptions: { globals: {} },
+    rules: { 'no-undef': 'error' },
   },
-  // The Worker: TypeScript, except room.js until the rest of the game moves too (issue #4).
-  ...tseslint.configs.strict.map((config) => ({ ...config, files: ['worker/**/*.ts'] })),
-  { files: ['worker/**/*.ts'], languageOptions: { globals: globals.serviceworker } },
+  // Plain JavaScript that runs as it is: the service worker, the old address on Render,
+  // the browser test and this file.
+  { files: ['public/sw.js'], languageOptions: { globals: globals.serviceworker } },
   {
-    files: ['worker/**/*.js'],
-    languageOptions: { globals: { crypto: 'readonly' } },
-  },
-  {
-    files: ['render/**/*.js', 'scripts/**/*.mjs', 'tests/**/*.{js,cjs,mjs}', '*.config.js'],
+    files: ['render/**/*.js', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

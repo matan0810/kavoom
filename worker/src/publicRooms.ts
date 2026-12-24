@@ -2,7 +2,7 @@
 // something changes and every REPORT_EVERY_MS, so the list lives in memory only: after a
 // restart it fills again by itself, and a room that vanished drops out.
 
-import { MAX_PLAYERS } from '../../shared/config.js';
+import { MAX_PLAYERS } from '../../shared/config.ts';
 
 export const REPORT_EVERY_MS = 30_000;
 const FORGET_AFTER_MS = 3 * REPORT_EVERY_MS;

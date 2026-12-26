@@ -7,6 +7,11 @@ breaking changes are major.
 
 ## [Unreleased]
 
+### Removed
+
+- The old address on Render, https://kavoom.onrender.com, which only sent visitors on. The owner
+  deleted the service.
+
 ## [1.9.3] - 2026-12-24
 
 ### Added

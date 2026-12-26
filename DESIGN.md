@@ -287,10 +287,6 @@ The notice never interrupts a match: it is part of the menu.
 The server never sleeps, so the first visit opens at once. Connecting to a room is tried again
 for 10 seconds before the menu says there is no server.
 
-The game moved from https://kavoom.onrender.com, which now sends everyone on, saved copies
-included (`render/redirect.js`). What a device remembered there (names, colours, keys, the
-record) belongs to the old address and did not move.
-
 ## 10. Online
 
 Each room is one Cloudflare Durable Object, created near whoever opens it: an object with its
@@ -391,8 +387,6 @@ Nobody can cheat from the browser, and everyone sees the same game.
 - Worker (`tests/worker.test.ts`), in Cloudflare's runtime: security headers, the built page
   with no inline code, only the site's files served, WebSocket origin check, two people
   playing, the limit on tries.
-- Old address (`tests/redirect.test.ts`): every path leads to the new site and nowhere else,
-  and only once the new site is up.
 - Engine (`tests/engine.test.ts`): the match state machine without a browser: countdown,
   pause, fast forward, the place you went out in, steering, whole matches between bots, rematch, and the online round, snapshot,
   knockout and match-end messages.

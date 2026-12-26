@@ -55,10 +55,6 @@ needs two repository secrets (Settings, Secrets and variables, Actions):
 The free plan has daily allowances (`DESIGN.md`, section 10). Past them, online play stops until
 midnight UTC while one-device play goes on.
 
-**The old address**, https://kavoom.onrender.com, is a free Render service (`render.yaml`)
-that only sends visitors on. When nobody uses it any more, delete the service on Render, and
-`render.yaml`, `render/`, its test and the `start` script here.
-
 ## Keys (one device)
 
 | Player | Left / Right |

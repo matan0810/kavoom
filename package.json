@@ -9,7 +9,6 @@
     "dev": "vite",
     "build": "vite build",
     "worker:dev": "wrangler dev --config worker/wrangler.jsonc --port 8080",
-    "start": "node render/redirect.js",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
     "typecheck": "tsc && tsc --project worker/tsconfig.json && tsc --project tests/tsconfig.json",
     "lint": "eslint .",

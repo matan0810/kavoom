@@ -49,11 +49,11 @@ export default [
     languageOptions: { globals: {} },
     rules: { 'no-undef': 'error' },
   },
-  // Plain JavaScript that runs as it is: the service worker, the old address on Render,
-  // the browser test and this file.
+  // Plain JavaScript that runs as it is: the service worker, the browser test
+  // and this file.
   { files: ['public/sw.js'], languageOptions: { globals: globals.serviceworker } },
   {
-    files: ['render/**/*.js', '*.config.js'],
+    files: ['*.config.js'],
     languageOptions: { globals: globals.node },
   },
   {

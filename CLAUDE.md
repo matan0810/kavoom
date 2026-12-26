@@ -222,7 +222,9 @@ Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to 
 
 You are NOT a privacy advisor. Never give legal opinions, never decide whether a change "needs to be mentioned" in the privacy policy, and never draft privacy policy wording or edit `privacy.html` on your own.
 
-The shared policy (`matan0810.github.io/privacy.html`) already covers general server data (keyed Google ID hash, hashed session token, created/last-used dates, normal user-created app content, ≤1-day hashed IP, ≤7-day IP-free logs, 24-month inactive deletion, 30-day Cloudflare backups) and local device storage (UI preferences, sign-in state, drafts, offline cache).
+The shared policy (`matan0810.github.io/privacy.html`) already covers general server data (keyed Google ID hash, hashed session token, created/last-used dates, normal user-created app content, ≤1-day hashed IP, ≤7-day IP-free logs, deletion of unused accounts, 30-day Cloudflare backups) and local device storage (UI preferences, sign-in state, drafts, offline cache). Its text comes from the owner and goes in word for word; a sentence that does not match the code is reported with the code's facts, not rewritten.
+
+**Unused accounts:** the standard is 8 years (the template's `SERVER.md`, "Sign-in"; the owner, 2026-12-26). The page's general part says 24 months, and changes only when Douze, Family bingo and Pantheon all keep 8.
 
 **Ignore (do not flag):** new `localStorage`/`sessionStorage` UI preferences/drafts/cache, anonymous aggregate counters (no user/IP link), new views/stats over data already visible to the same group, normal non-sensitive user-created game fields, or shorter retention.
 
@@ -231,7 +233,7 @@ The shared policy (`matan0810.github.io/privacy.html`) already covers general se
 1. Stores a new category of personal data (email, phone, real name, photos/uploads, push tokens, device/error reports, raw IP) or extends retention.
 2. Changes what is kept, anonymized, or deleted on account deletion, or changes links/placement of the privacy policy near sign-in or home footer.
 3. Sends user data to or loads runtime assets from a new third party (analytics, error tracker, AI API, email/push, external font/CDN, new host/DB).
-4. Changes visibility (private/group → public, admin inspection UI) or stores data about people who didn't sign up.
+4. Changes visibility (private/group → public, admin inspection UI) or stores data about people who didn't sign up, beyond a nickname a group's manager adds (approved as the standard by the owner, 2026-12-26; a site's part of the page has to say so before it ships).
 5. Adds tracking cookies/storage, ads/payments, sensitive data, or features aimed at children under 13.
 
 **Format when flagging:** list only facts from code — (a) exact data/fields touched, (b) retention/TTL, (c) who can see it, (d) what happens on account deletion, (e) open questions for privacy review.

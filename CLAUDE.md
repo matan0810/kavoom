@@ -11,7 +11,8 @@ the only place for this project's own facts.
 
 ## 1. Ground rules
 
-- The owner writes in Hebrew. Answer in Hebrew.
+- The owner writes in Hebrew. Answer in Hebrew. Progress notes while working are short and
+  in English, to save tokens; the report is in Hebrew.
 - Everything in the repository is in English: docs, code comments, commit messages. The only
   Hebrew is interface text and user data.
 - **Single source of truth.** Every fact lives in one place, and everywhere else links to it:
@@ -19,7 +20,11 @@ the only place for this project's own facts.
   and numbers in `DESIGN.md`, what is stored and which hosts are used in `SECURITY.md`. Never
   copy one into another. Shared values in code (a constant, a shape, a colour) are defined once
   and imported.
+- **An exemption is written down** (the owner, 2026-12-25). A project that does not follow a rule of
+  this standard says so in section 13, under "Exemptions from the standard": the rule, why, who
+  decided and when. A rule neither followed nor listed there is a gap to close, not a choice.
 - Keep it simple. A new feature earns a control only if it cannot be a default.
+- **No cost unless the owner agrees.** No paid service or API without the owner's yes.
 - `main` is production. **Nothing reaches `main` until the owner says to release**
   ("תעלה גרסה", "תמזג", "release", or the like). A request to fix or build something is not
   a request to release it.
@@ -35,9 +40,16 @@ the only place for this project's own facts.
   present a numbered list, each with what it is and why, checked against the real data where
   that applies, and build only what the owner picks.
 - **Show, don't describe, a visual choice.** For a look decision, render the options and send
-  screenshots before touching the product.
-- **Say when you were wrong.** If a number, a claim or an earlier recommendation turns out
-  wrong, say so plainly in the report and correct it.
+  screenshots before touching the product: always both a desktop (1280×800) and a phone
+  (390px), and say in plain words what each picture shows.
+- **One question at a time.** A question about a wording and a question about a release are
+  asked apart: a yes to one is not a yes to the other.
+- **Words that speak for the owner are the owner's:** the privacy page's above all. A change to
+  it is shown word for word and approved before it ships, and every fact in it is checked
+  against the code first (what is stored, where, for how long, what deletes it).
+- **Check, then claim.** A number or a claim about the product is checked against the code
+  or the data before it is said. **Say when you were wrong.** If a number, a claim or an
+  earlier recommendation turns out wrong, say so plainly in the report and correct it.
 - **The owner often works from a phone.** Instructions for them are steps in a browser
   (a settings page, a workflow run), with the exact link, never terminal commands.
 - **Report** after every task, in Hebrew: what changed, how it was tested, what was not
@@ -49,7 +61,7 @@ the only place for this project's own facts.
 | Branch         | Role                                                                             | Who writes                      |
 | -------------- | -------------------------------------------------------------------------------- | ------------------------------- |
 | `dev`          | Integration. Every task lands here. CI runs every check on every push.           | Claude                          |
-| `main`         | Production. Every push deploys and, with a new version, tags a release.          | Claude, only on a release order |
+| `main`     | Production. Every push deploys and, with a new version, tags a release.          | Claude, only on a release order |
 | `dependabot/*` | Dependency updates.                                                              | Dependabot                      |
 | other          | A session's own working branch. Fast-forwarded into `dev`; otherwise disposable. | Claude                          |
 
@@ -83,6 +95,9 @@ If `main` has commits that `dev` lacks, stop and tell the owner.
    - Any UI change is checked in a real browser: `npm run build && npm run e2e` (extend the
      smoke test for new screens and flows), and screenshots are looked at: desktop 1280×800
      and a 390px phone, every language, no page errors, no sideways scroll.
+   - Speed is measured, not assumed: a change made for speed, or one that may cost it, is
+     measured before and after on a slow connection. An "optimisation" that splits files can
+     easily make the first screen slower.
    - Browser tests wait for a condition, never for a fixed time, and fail in seconds, not
      after a long default timeout.
 5. **Record.** A line under `## [Unreleased]` in `CHANGELOG.md` for every change a user or
@@ -99,6 +114,10 @@ Postponed work and ideas are GitHub issues, not TODO comments or lists in docs: 
 per topic, with what was found and the options. Close it when the work ships, with the
 version.
 
+**Before opening an issue, read the open ones.** A topic that touches an existing issue goes
+there, as a section or a comment, never as a new one (the owner, 2026-12-18); a new issue is
+only for a topic no open issue covers.
+
 ### Definition of done
 
 Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to `dev`, CI on
@@ -112,10 +131,9 @@ Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to 
 
 ## 5. Code
 
-- TypeScript in strict mode. No `any`, no
-  non-null assertions, no casts of outside data: everything from outside (files, storage,
-  addresses, the network, the user) is parsed and checked, and a bad value falls back to a
-  safe default.
+- TypeScript in strict mode. No `any`, no non-null assertions, no casts of outside data:
+  everything from outside (files, storage, addresses, the network, the user) is parsed and
+  checked, and a bad value falls back to a safe default.
 - Code layout is whatever Prettier produces. Comments say why, not what.
 - Logic lives in plain modules with no UI (pure, testable); components only display.
   One component per file, named like the file; split one that grows past about 150 lines.
@@ -123,9 +141,56 @@ Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to 
   right-to-left works without special cases.
 - Every text a user reads is in the strings file, in every language; a test checks that
   each language has every key.
+- **Light and dark, in every project** (the owner, 2026-12-18): the site follows the device
+  until the visitor chooses in the settings, and the choice then wins. Every colour is a token
+  with a value in both themes (`src/styles/global.css`).
+- **Every name saved on the device starts with the repository's name** (`src/saved.ts`): all the
+  owner's sites share one origin, and so one storage. A renamed key loses what people saved, so
+  it never changes without code that moves the old value.
 - Accessible by default: real `<button>`s and `<a>`s, a visible label or an `aria-label`,
-  every screen has its own address (this project's exception: section 13).
+  every screen has its own address. The browser test runs axe-core on every screen, in both
+  themes; a new screen is added to its list (`tests/e2e/steps/screens.mjs`).
+- **What can be pressed looks it and answers** (the owner, 2026-12-25): with a mouse and with a
+  finger alike, at once, and quietly. One way of showing it across the whole site, light movement
+  where it fits the site and none for those who ask their device for less, and nothing that can be done or
+  learned only with a mouse. How it looks in this project is in `DESIGN.md`, section 2.
+- **A picture that answers a drag is not dragged away** (the owner, 2026-12-25), and only such a one:
+  something the visitor turns, swipes, moves or draws on. The browser's own drag of a picture or a
+  link carries out a ghost of it instead, so both the picture and any link around it get
+  `draggable={false}`, and a browser test drags it, also while it is still moving. Every other picture and
+  link keeps the browser's own ways: saving, copying, dragging to another tab.
+- A screen that fails says so and offers a way back (`ErrorBoundary`), never a blank page.
 - No new runtime dependency without a reason in the commit body.
+- **About, in every project** (the owner, 2026-12-25; `src/pages/About.tsx`, `#/about`): what the
+  site is in one sentence, its version, privacy, and credit to whoever's pictures, sounds or data it
+  uses. No list of what is new and no contact row. It opens to anyone, signed in or
+  not. It speaks for the owner, so its words are approved before they ship (section 2).
+- **How to play, or how to use: a decision to take in every project** (the owner, 2026-12-25). Ask
+  once the main screens stand, with a recommendation: a page of its own, or nothing. A page is worth
+  it when there are rules, stages or words a new person cannot learn from the screens. Then it is
+  `#/how-to-play` (or `#/how-to-use`): up to five short steps, each leading to its screen, then the rules, then
+  questions that open on a tap; every fact in it checked against the code, and linked from the menu,
+  just above the settings. Record the answer, a "no" too, in `DESIGN.md`, section 3.
+- **A first-visit guide is optional,** a separate thing from that page: it points at the controls
+  themselves, and is built only when the owner wants one. Where there is one: a few steps, only what a new user would not find alone, each pointing at the real
+  control; skippable, shown once, reopened from the settings, with its own address. A big
+  feature that is not obvious gets a step when it ships; small ones never do.
+- **Taking the data home, in every project that keeps people's data** (the owner, 2026-12-25): a
+  visible "Download the data" offers two files, a spreadsheet (`.xlsx`: a table on each sheet, headings
+  that stay in sight, right to left in Hebrew) and JSON (the same data, for a backup or another
+  program). Both are made on the device, from one checked shape, and hold only what that person may
+  see at that moment, by names and never by ids. The file is named after its content and the day.
+  Text is written as text, so nothing typed becomes a formula. The working example is
+  `src/download/` in `matan0810/family-bingo`, which needs no library.
+- **Brand and link card, in every project.** A name, a mark and a tagline go wherever the
+  site's address travels: the tab's title, the favicon, the home-screen icons and the web
+  manifest, and a link card of 1200 × 630 that chats (WhatsApp, Telegram) show, through Open
+  Graph and Twitter tags with the card's address absolute. Each fact lives once: the name
+  and tagline in `brand.json`, the colours in the design tokens, the address in
+  `package.json`'s homepage, the mark in `public/favicon.svg`. `node scripts/brand.ts` draws
+  the files, which are committed; a unit test fails when they are missing or stale, and the
+  browser test checks the tags and that the card is served. The name and the mark are the
+  owner's choice (section 2: options rendered and shown before building).
 
 ## 6. Security baseline
 
@@ -137,12 +202,39 @@ Checks green, browser checked when the UI changed, CHANGELOG updated, pushed to 
 - Files a user downloads are safe: CSV cells that start like a formula are escaped; file
   names cannot climb folders or hide their type.
 - Secrets live in the hosting platform's secret store, never in the repository.
+- **Real people's data and production's keys stay out of tests and out of the repository.** CI
+  holds no key to a live server or database and does not depend on one: tests run on invented
+  data of the same structure, and on a local copy of the server. A file the owner shares that
+  names a person is never committed or published.
+- **Sign-in is one method on every site** (the owner, 2026-12-20): Google through the site's
+  own Worker, as `SERVER.md`, part 2, "Sign-in" sets out: the code flow with PKCE, a one-time
+  code home (never a token in an address), every hash keyed by the Worker's pepper, no name or
+  email kept, deletion on time and on request, a link to the shared privacy page (a large site has its own). A site with no accounts has no
+  sign-in; none invents another.
 - Supply chain: `ignore-scripts=true` in `.npmrc`, `npm ci` from the lockfile, `npm audit`
   blocks high advisories in runtime dependencies.
 - CI: read-only permissions by default, more only for the job that needs it; checkouts do
   not keep the token (`persist-credentials: false`); no untrusted text in shell commands.
 - `SECURITY.md` keeps the threat model: each threat, its answer and the test that proves it,
   plus the known limits that were accepted.
+
+### Privacy protocol
+
+You are NOT a privacy advisor. Never give legal opinions, never decide whether a change "needs to be mentioned" in the privacy policy, and never draft privacy policy wording or edit `privacy.html` on your own.
+
+The shared policy (`matan0810.github.io/privacy.html`) already covers general server data (keyed Google ID hash, hashed session token, created/last-used dates, normal user-created app content, ≤1-day hashed IP, ≤7-day IP-free logs, 24-month inactive deletion, 30-day Cloudflare backups) and local device storage (UI preferences, sign-in state, drafts, offline cache).
+
+**Ignore (do not flag):** new `localStorage`/`sessionStorage` UI preferences/drafts/cache, anonymous aggregate counters (no user/IP link), new views/stats over data already visible to the same group, normal non-sensitive user-created game fields, or shorter retention.
+
+**Stop and surface a factual brief (no opinions/wording) before implementing or releasing any change that:**
+
+1. Stores a new category of personal data (email, phone, real name, photos/uploads, push tokens, device/error reports, raw IP) or extends retention.
+2. Changes what is kept, anonymized, or deleted on account deletion, or changes links/placement of the privacy policy near sign-in or home footer.
+3. Sends user data to or loads runtime assets from a new third party (analytics, error tracker, AI API, email/push, external font/CDN, new host/DB).
+4. Changes visibility (private/group → public, admin inspection UI) or stores data about people who didn't sign up.
+5. Adds tracking cookies/storage, ads/payments, sensitive data, or features aimed at children under 13.
+
+**Format when flagging:** list only facts from code — (a) exact data/fields touched, (b) retention/TTL, (c) who can see it, (d) what happens on account deletion, (e) open questions for privacy review.
 
 ## 7. What CI runs
 
@@ -166,18 +258,21 @@ Semantic versioning, `MAJOR.MINOR.PATCH`:
 | `minor` | Anything new or changed that users notice         |
 | `major` | A break with the past (old addresses, saved data) |
 
+**The bump is the owner's call.** Propose one by the table and say why; what the owner says
+wins, and an order that names a bump ("תעלה פאץ׳") is followed without arguing.
+
 The version lives in `package.json` and `package-lock.json`, kept in step by `npm run bump`
 and checked by a test, and is shown in the interface.
 
 ## 9. Releasing (only on the owner's order)
 
-A release is a push to `main` whose version has no tag yet. Once the new version is live,
-the Deploy workflow tags the commit `vX.Y.Z` and publishes a GitHub release with the version's
+A release is a push to `main` whose version has no tag yet. After the deploy, the deploy
+workflow tags the commit `vX.Y.Z` and publishes a GitHub release with the version's
 CHANGELOG section. Tags are created only by that workflow; never push one by hand.
 
 **Before:** CI on `dev` is green; `## [Unreleased]` describes everything in
-`git log origin/main..origin/dev`, plus any lines marked live without a version (if it is
-empty there is nothing to release: say so); pick the bump by section 8 and tell the owner
+`git log origin/main..origin/dev`, plus any lines marked live without a version (if it
+is empty there is nothing to release: say so); pick the bump by section 8 and tell the owner
 which one and why.
 
 **Release:**
@@ -187,7 +282,7 @@ npm run bump -- patch|minor|major     # version files + CHANGELOG section dated 
 npm run check
 git commit -am "Release vX.Y.Z"
 git push origin HEAD:dev              # wait for CI on dev to pass
-git push origin dev:main              # must fast-forward; if refused, stop and report
+git push origin dev:main          # must fast-forward; if refused, stop and report
 ```
 
 **After:** the deploy run passed every job; the releases page shows `vX.Y.Z` as latest; the
@@ -203,6 +298,9 @@ CHANGELOG alone always tells what is live.
 
 ## 10. Something is wrong in production
 
+- _How it is found:_ `.github/workflows/uptime.yml` checks the site and the server once a week, or when run by
+  hand from the Actions tab, and opens an issue labelled `site-down`; the next check that finds
+  all well closes it.
 - _Rollback first:_ the owner re-runs the deploy of the previous release from the Actions
   tab (or the host's rollback), from a phone.
 - _Hotfix:_ fix on `dev` with a test that reproduces the bug, a `Fixed` line in the
@@ -228,13 +326,14 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
 | `DESIGN.md`    | Rules, numbers and behaviour: what the product does and why |
 | `CHANGELOG.md` | Every change users notice, by version                       |
 | `SECURITY.md`  | What is stored, which hosts, threats and answers, settings  |
+| `SERVER.md`    | For a project with a server: the platform, identity, access |
 
 ## 13. This project
 
 - **Stack:** React 19, Vite and TypeScript, which Node runs as it is (tests, scripts), so only
   syntax that can be stripped is allowed. Three type checks: `tsconfig.json` (browser, shared
   code, scripts), `worker/tsconfig.json` and `tests/tsconfig.json`. Still JavaScript, because it is served or
-  run without a build: `public/sw.js`, `render/redirect.js`, the browser test. ESLint and
+  run without a build: `public/sw.js`, the browser test. ESLint and
   Prettier, `node:test` for unit tests, Playwright (Chromium) for the browser test. Node 22
   (`.nvmrc`). Runtime dependencies: react, react-dom and the two `@fontsource` fonts.
 - **Hosting:** one Cloudflare Worker on the free plan (`worker/wrangler.jsonc`), by the
@@ -243,8 +342,7 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
   checks, waits until the site serves the new version, then tags the release. It needs the
   repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Rollback (section 10)
   is the Cloudflare dashboard: Workers, kavoom, Deployments, roll back. The game's address is
-  `homepage` in `package.json`, and nowhere else in the code. The old address on Render only
-  redirects (`render/redirect.js`).
+  `homepage` in `package.json`, and nowhere else in the code.
 - **Commands:** `npm run dev` (Vite with instant reload; run `npm run worker:dev` beside it for
   online rooms), `npm run build`, `npm run worker:dev` (the built site and the rooms in
   Cloudflare's runtime on http://localhost:8080), `npm run check`, `npm run format`, `npm run build && npm run e2e`,
@@ -274,7 +372,6 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
   worker/src/roomHost.ts       its connections, clock and limits (no Workers API, unit tested)
   worker/src/room.ts           the room itself: lobby, match, broadcast (unit tested)
   worker/src/lobby.ts          Durable Object for quick game, over publicRooms.ts
-  render/redirect.js           what the old address on Render runs
   scripts/                     changelog.ts (tested helpers), bump.ts, release-plan.ts,
                                brandCard.ts (the link card and its tags), brand.ts,
                                release-history.json (past releases and their commits)
@@ -295,8 +392,14 @@ told. Tools pinned to the cloud sessions' versions (Playwright) are never upgrad
     `cloudflare:workers` stay thin; logic goes in modules Node can test.
   - In components the `style` prop is fine (React sets it through the DOM, which the policy
     allows); `index.html` has no inline script or style.
-  - "Every screen has its own address" does not apply: the game is one screen whose menu and
-    match are states, and a room's code leaves the address once joined (the device remembers
-    the seat instead). An invite link carries the code.
   - Cloud sessions may not reach the live site, and cannot push tags; the owner confirms the live
     version.
+- **Exemptions from the standard** (section 1):
+  - _Every screen has its own address_: the game is one screen whose menu and match are states,
+    and a room's code leaves the address once joined (the device remembers the seat instead). An
+    invite link carries the code.
+- **Not relevant here, as the project has none:** accounts, a database, people's data to
+  download, pictures that answer a drag. The parts of the standard about them do not apply.
+- **Where KAVOOM is behind the standard:** the open issue "Close the gaps with the project
+  standard". Until it is closed, files the standard names and that are missing here
+  (`ErrorBoundary`, `uptime.yml`, `scripts/size.ts`) are gaps, not mistakes in this file.
